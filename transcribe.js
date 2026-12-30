@@ -5,6 +5,8 @@ const FRAMES_PER_WIN = 172 - OVER; // frames kept from each 2-second window
 const TPQ = 12; // ticks in a beat: 16th = 3, triplet 8th = 4, 8th = 6
 const LOW = 40, HIGH = 88; // E2 to E6, a 24-fret guitar in standard tuning
 
+const TUNING = [64, 59, 55, 50, 45, 40], TOP_FRET = 22; // strings 1 (thin E) to 6 (thick E)
+
 // Frame number -> seconds. Every window advances by exactly STEP samples.
 const frameTime = f => (Math.floor(f / FRAMES_PER_WIN) * STEP + (f % FRAMES_PER_WIN) * HOP) / RATE;
 
@@ -107,6 +109,90 @@ function groupEvents(notes, gap = 0.05) {
   }
   for (const e of ev) e.legato = e.notes.every(n => n.legato);
   return ev;
+}
+
+// ---------- chords
+// A strum takes up to about a tenth of a second to cross the strings: gather it into one event.
+function strums(notes) {
+  const ev = [];
+  for (const n of [...notes].sort((a, b) => a.t - b.t)) {
+    const e = ev[ev.length - 1];
+    if (e && n.t - e.last < 0.055 && n.t - e.t < 0.125) { e.last = n.t; e.end = Math.max(e.end, n.end); if (!e.notes.some(m => m.p === n.p)) e.notes.push(n); }
+    else ev.push({ t: n.t, last: n.t, end: n.end, notes: [n] });
+  }
+  return ev;
+}
+// What was heard at each pitch from LOW to HIGH just after a strum, compared with the loudest pitch.
+function strumFeatures({ frames, onsets }, audio, t, next) {
+  const idx = s => { const w = Math.floor(s * RATE / STEP); return Math.min(frames.length - 1, Math.max(0, w * FRAMES_PER_WIN + Math.round((s * RATE - w * STEP) / HOP))); };
+  const a = idx(t + 0.03), b = Math.max(a + 3, idx(Math.min(next - 0.02, t + 0.45))), b0 = idx(t - 0.09), b1 = idx(t - 0.03), o0 = idx(t - 0.03), o1 = idx(t + 0.13);
+  const stat = (m, i, j, p) => { let mx = 0, s = 0, n = 0; for (let k = i; k <= j && k < m.length; k++) { const v = m[k][p - 21] ?? 0; mx = Math.max(mx, v); s += v; n++; } return [mx, s / Math.max(1, n)]; };
+  // strength of single frequencies in the sound itself, 0.2 s from just after the strum
+  const n0 = Math.max(0, (t + 0.04) * RATE | 0), len = Math.min(audio.length - n0, Math.max(1500, Math.min(4400, (next - t - 0.05) * RATE)) | 0), seg = new Float32Array(Math.max(len, 1));
+  for (let i = 0; i < len; i++) seg[i] = audio[n0 + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / len));
+  const tone = p => { const c = 2 * Math.cos(2 * Math.PI * 440 * 2 ** ((p - 69) / 12) / RATE); let x = 0, y = 0; for (let i = 0; i < len; i++) { const z = seg[i] + c * x - y; y = x; x = z; } return Math.log10(1e-6 + Math.max(0, x * x + y * y - c * x * y) / (len * len)); };
+  const T0 = LOW - 1, tones = []; let loud = -9; for (let p = T0; p <= HIGH + 24; p++) { tones.push(tone(p)); loud = Math.max(loud, tones[tones.length - 1]); }
+  const E = p => p < T0 || p > HIGH + 24 ? -4 : Math.max(-4, tones[p - T0] - loud);
+  const F = {}; let top = 0.1; for (let p = LOW - 24; p <= HIGH + 24; p++) { F[p] = p < 21 || p > 108 ? [0, 0] : stat(frames, a, b, p); if (p >= LOW && p <= HIGH) top = Math.max(top, F[p][0]); }
+  const out = []; for (let p = LOW; p <= HIGH; p++) {
+    const o = stat(onsets, o0, o1, p)[0], near = Math.max(F[p - 1][0], F[p + 1][0]);
+    out.push([F[p][0], F[p][1], F[p][0] / top, o, Math.sqrt(o), Math.sqrt(F[p][1]), stat(frames, b0, b1, p)[1], F[p - 12][1], F[p - 19][1], F[p - 24][1], F[p + 12][1], near, E(p), E(p + 12), E(p + 19), Math.max(E(p - 1), E(p + 1)), E(p) - E(p - 12), (p - 60) / 12, Math.abs(p - 58) / 12, F[p][1] * o]);
+  }
+  return out;
+}
+
+// A small trained network turns those features into "was this pitch played?" (above 0 means yes).
+const NET = {"w":[[-0.539,-1.227,-1.007,-0.7,-0.929,-1.813,0.917,-1.066,1.432,-1.025,0.176,0.862,-0.333,-0.21,-0.254,0.053,-0.18,0.021,0.203,-0.984],[-1.959,0.075,0.462,0.529,0.706,1.001,-1.75,5.158,-3.662,-2.569,-3.394,1.763,0.314,0.266,0.172,0.168,0.05,0.064,-0.151,-0.47],[-0.956,0.313,0.991,-0.995,-0.639,0.314,1.317,2.866,3.709,2.494,0.629,0.937,-0.199,-0.062,-0.077,-0.168,-0.974,0.138,0.242,-0.978],[0.704,-2.419,-0.027,0.78,0.579,-3.039,-0.192,-2.613,-3.083,-3.812,2.298,-0.102,-0.326,0.06,0.323,-0.056,-0.105,-0.435,-0.239,-0.574],[0.325,-0.013,-0.556,-0.711,-1.075,-0.865,0.83,0.311,-0.46,-1.523,-1.355,1.211,-0.275,-0.731,-0.533,-0.178,0.013,-0.002,0.693,0.563],[-2.843,1.547,1.566,-0.378,0.091,0.348,1.257,0.37,1.257,1.198,-1.247,-0.12,-0.375,0.418,0.661,-0.482,-0.524,-0.206,0.39,1.576],[1.136,-1.16,-0.336,-0.125,-0.205,-1.446,0.953,-4.005,2.144,1.396,0.945,-0.341,-0.197,0.086,0.086,0.005,-0.117,-0.155,-0.362,-0.868],[-1.999,2.11,0.864,-1.235,-0.755,2.334,1.287,-1.361,-2.822,4.502,0.235,0.066,0.189,-0.404,-0.319,0.159,0.211,0.214,-0.749,0.158],[-0.615,0.919,-0.986,-1.579,-1.432,1.312,0.912,1.066,0.58,1.402,0.371,-1.659,0.4,-0.221,-0.115,-0.093,0.181,0.485,1.473,-0.551],[-1.207,2.1,1.386,-1.314,-1.278,2.076,-1.294,-1.076,-3.065,-3.996,-1.065,-0.187,-0.079,-0.28,0.129,0.195,0.688,0.118,0.782,1.119],[2.11,-0.354,-2.214,0.672,-0.364,-0.217,-0.193,0.376,1.57,0.153,-8.493,0.944,0.024,-0.626,0.18,0.451,0.033,0.077,0.378,1.036],[0.873,1.177,3.08,0.614,1.08,1.729,3.278,-1.44,-0.626,-1.133,3.512,-1.026,-0.308,0.015,-0.188,-0.207,-0.311,-0.234,-0.535,0.591],[1.027,1.063,2.229,0.884,1.183,1.529,2.365,-0.971,-1.202,-1.328,2.349,-0.663,-0.286,0.045,-0.058,-0.113,-0.172,-0.171,-0.495,1.005],[0.542,2.058,3.545,-1.101,-0.26,2.433,0.55,-1.333,2.435,-0.228,-3.488,-1.287,-0.05,-0.049,-0.14,-0.482,-0.386,-0.304,-0.613,-0.076],[-0.963,1.849,-0.125,-0.613,0.009,2.757,-0.457,4.229,1.354,0.461,-2.458,-1.172,0.655,0.113,-0.001,-0.076,0.024,0.097,0.12,-0.293],[-1.568,4.172,-0.436,-0.961,-1.052,4.329,0.463,-4.271,1.09,-1.634,-2.115,0.81,0.189,-0.074,-0.261,0.129,0.506,0.528,-0.334,2.084]],"b":[0.217,2.391,-2.998,2.135,-2.958,-1.253,0.809,-1.098,-2.223,-0.375,1.044,-4.564,-3.496,-2.573,0.19,-1.303],"v":[-0.518,1.026,1.211,-0.99,-0.928,1.004,-0.599,1.021,-1.312,1.374,-1.196,1.013,0.766,1.127,0.867,1.476],"c":-3.153};
+const played = x => NET.c + NET.w.reduce((s, w, k) => s + NET.v[k] * Math.tanh(w.reduce((a, v, i) => a + v * x[i], NET.b[k])), 0);
+
+// Common ways to hold a chord, low string to high: open shapes, then shapes that slide up the neck.
+const OPEN = '320003 320033 3x0003 x32010 x32033 x32030 x32000 032010 xx0232 xx0231 xx0212 xx0233 xx0230 xx0222 200232 022000 022030 020000 020030 022100 020100 022200 x02220 x02210 x02020 x02010 x02120 x02200 x02230 x21202 xx3211 xx3210 320001 x32310 3x0033 022130'.split(' ');
+const MOVE = '133211 133111 131211 131111 132211 133311 x13331 x13321 x13131 x13121 x13231 x13341 x13311 x2123x x21222 xx1232 xx1231 xx1212 xx1223 xx1222 x4321x 133xxx x133xx xx133x xx1244 13xxxx x13xxx 1x221x 1x111x 1x121x xxx433 xxx321 xxx331 xxx212 xxx221 xxx111 xx332x xx211x xx212x xx210x'.split(' ');
+const VOICINGS = (() => {
+  const seen = new Map(), add = (f, cost) => { const ps = f.map((x, i) => x === 'x' ? null : TUNING[5 - i] + x).filter(x => x !== null); if (ps.length < 2 || Math.max(...ps) > HIGH) return; const k = ps.join(); if (!(seen.get(k)?.cost <= cost)) seen.set(k, { ps, cost }); };
+  const parts = (f, cost) => { add(f, cost); const on = f.map((x, i) => x === 'x' ? -1 : i).filter(i => i >= 0);
+    for (let a = 0; a < on.length; a++) for (let b = a + 2; b < on.length; b++) if (b - a + 1 < on.length) add(f.map((x, i) => i < on[a] || i > on[b] ? 'x' : x), cost + 0.7); };
+  const read = t => [...t].map(c => c === 'x' ? c : +c);
+  OPEN.forEach(t => parts(read(t), 0)); MOVE.forEach(t => { for (let up = 0; up < 12; up++) parts(read(t).map(x => x === 'x' ? x : x + up), 0.3); });
+  return [...seen.values()];
+})();
+// The notes of one strum: the pitches heard, or a known shape when it explains them about as well.
+function readStrum(x, bias) {
+  const s = x.map(f => Math.max(-6, Math.min(6, played(f) + bias))), S = p => s[p - LOW], raw = []; let base = 0;
+  s.forEach((v, i) => { if (v > 0) { raw.push(i + LOW); base += v; } });
+  if (raw.length < 3) return raw;
+  let best = raw, top = base - (shapes({ pitches: raw }).length ? 0 : 4);
+  for (const v of VOICINGS) { let c = PRIOR - v.cost; for (const p of v.ps) c += S(p); if (c > top) { top = c; best = v.ps; } }
+  return best;
+}
+const PRIOR = 2.5, REPEAT = 3;
+const jump = (audio, t) => { const lv = (from, d) => { let s = 1e-7; const a = Math.max(1, from * RATE | 0), z = Math.min(audio.length, (from + d) * RATE | 0); for (let i = a; i < z; i++) s += (audio[i] - audio[i - 1]) ** 2; return 10 * Math.log10(s / Math.max(1, z - a) + 1e-9); }; return lv(t, 0.03) - lv(t - 0.035, 0.03); };
+function chordEvents(raw, audio, { sensitivity = 0.4 } = {}) {
+  const found = strums(findNotes(raw, { sensitivity, single: false, audio }).filter(n => n.end - n.t > 0.06)), ev = [];
+  // the first string of a slow strum, or a late ringing string, belongs to its chord
+  for (const e of found) {
+    const q = ev[ev.length - 1], gap = q ? e.t - q.t : 9;
+    if (q && q.notes.length + e.notes.length > 2 && (gap < 0.1 || (gap < 0.16 && e.notes.every(n => n.legato)))) { q.end = Math.max(q.end, e.end); q.notes = [...q.notes, ...e.notes.filter(n => !q.notes.some(m => m.p === n.p))]; }
+    else ev.push(e);
+  }
+  // soft repeat strums of a ringing chord: a jump in the treble that the note finder let pass
+  const extra = [];
+  for (let i = 0; i < ev.length; i++) if (ev[i].notes.length > 2) {
+    const stop = Math.min(ev[i + 1]?.t ?? ev[i].end, ev[i].t + 4) - 0.12; let best = null;
+    for (let t = ev[i].t + 0.14; t <= stop; t += 0.01) {
+      const j = jump(audio, t);
+      if (j > REPEAT && j >= jump(audio, t - 0.01) && j > jump(audio, t + 0.01)) { if (best && t - best.t < 0.1) { if (j > best.j) best.t = t, best.j = j; } else { best = { t, j }; extra.push(best); } }
+    }
+    for (const x of extra) x.end ??= ev[i].end;
+  }
+  for (const x of extra) ev.push({ t: x.t, last: x.t, end: x.end, notes: [0, 0, 0].map(() => ({ p: 0, legato: false })), extra: true });
+  ev.sort((x, y) => x.t - y.t);
+  return ev.map((e, i) => {
+    const next = ev[i + 1]?.t ?? e.end + 1, ps = readStrum(strumFeatures(raw, audio, e.t, next), 3 * (sensitivity - 0.4));
+    if (e.notes.length === 1 && e.notes[0].legato || !ps.length) return e.extra ? null : e;
+    const end = Math.min(next, e.end);
+    return { ...e, end, notes: ps.map(p => ({ t: e.t, end, p, a: 1, legato: false })) };
+  }).filter(e => e && !(e.extra && e.notes.length < 3)).map(e => ({ ...e, legato: e.notes.every(n => n.legato) }));
 }
 
 // How awkward the written rhythm would be, per note. A note off the beat that hangs over an empty next
@@ -281,7 +367,6 @@ function spell(p, key) {
 }
 
 // ---------- tab: which string and fret to play each note on
-const TUNING = [64, 59, 55, 50, 45, 40], TOP_FRET = 22; // strings 1 (thin E) to 6 (thick E)
 // Ways to hold one chord or note: a string for every pitch, no string twice, fretted notes within reach.
 function shapes(n) {
   const out = [], go = (i, used, pick) => {
@@ -409,5 +494,5 @@ function toMusicXML(score, view = 'notation') {
   return x + '</part></score-partwise>\n';
 }
 
-const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, fitOffset, quantise, guessKey, spell, pieces, toMusicXML };
+const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, fitOffset, quantise, guessKey, spell, pieces, toMusicXML };
 if (typeof module !== 'undefined') module.exports = Transcribe;
