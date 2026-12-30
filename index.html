@@ -2,6 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><title>Guitar to notation</title>
 <meta name="description" content="A guitar transcriber that turns playing into sheet music. Record through a microphone or USB amp with a click track, or open an audio file, and it writes standard notation or guitar tab you can play back, correct note by note and download as MusicXML or MIDI. A full-screen music page with a large red record button below it. Also called an audio to sheet music converter.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
 <style>
 @font-face{font-family:Figtree;src:url(lib/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#171717,#f3f3f3);--soft:light-dark(#f2f2f1,#242424);--line:light-dark(#dededc,#3a3a3a);--mute:light-dark(#62625f,#a9a9a5);--pop:light-dark(#fff,#202020);--red:#dc2430}
@@ -58,7 +60,7 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <div class="f" id="grid" hidden><span>Rhythm looks too fast or slow</span><div class="row"><button id="half">Half tempo</button><button id="dbl">Double tempo</button></div></div>
 <div class="f"><span>Bar lines in the wrong place</span><div class="row"><button id="bb">Move earlier</button><button id="bf">Move later</button></div></div></div>
 <div class="pop" id="saves" hidden><button id="xml">Sheet music, for MuseScore</button><button id="mid">MIDI file</button><button id="wav" hidden>My recording</button></div>
-<main><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option></select><span id="ver">v1.1</span></div><div id="score"></div>
+<main><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option></select><span id="ver">v1.2</span></div><div id="score"></div>
 <div id="edit" role="toolbar" aria-label="Correct this note" hidden><div><span><button data-e="down" aria-label="Lower">↓</button><button data-e="up" aria-label="Higher">↑</button></span><b id="which"></b></div><div><span><button data-e="early" aria-label="Earlier">←</button><button data-e="late" aria-label="Later">→</button></span>Move</div><div><span><button data-e="short" aria-label="Shorter">−</button><button data-e="long" aria-label="Longer">+</button></span>Length</div><div id="strg"><span><button data-e="thick" aria-label="Thicker string">↓</button><button data-e="thin" aria-label="Thinner string">↑</button></span><span id="strn">String</span></div><div><span><button data-e="del" aria-label="Delete">×</button></span>Delete</div></div>
 <div id="stage" hidden><div id="big"></div><div id="dots"></div><canvas id="wave"></canvas><div id="meter"><b></b></div></div></main>
 <footer><p id="say" role="status">Loading…</p>
@@ -71,9 +73,10 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <label class="f"><span>Beats in a bar</span><select id="beats"><option value="4">4</option><option value="3">3</option></select></label>
 <label class="f"><span>Sound comes from</span><select id="src"><option value="">Default input</option></select></label>
 <button id="open">Open an audio file instead</button><input id="file" type="file" accept="audio/*,video/mp4,video/quicktime,.m4a,.wav,.mp3" hidden>
+<button id="install" hidden>Install as an app</button>
 <p class="about">Your audio stays on this device. Nothing is uploaded. <a href="licences.txt">Credits and licences</a></p></div>
 </footer>
-<script src="transcribe.js?v=1.1"></script>
+<script src="transcribe.js?v=1.2"></script>
 <script>{
 const $ = i => document.getElementById(i), T = Transcribe, say = t => $('say').textContent = t;
 let vrv, model, raw, audio, buf, score, sel = null, hist = [], clicked = null, beats = null, ctx, playing = null, live = null, saver = null, nid = 1;
@@ -179,9 +182,9 @@ async function listen(audioBuf) {
     const a = (await off.startRendering()).getChannelData(0); let top = 0; for (const v of a) top = Math.max(top, Math.abs(v));
     if (top < 0.003) { say('That recording is silent. Pick your amp or microphone under "Sound comes from" (left of the red button) and try again.'); return; }
     audio = a.map(v => v * 0.7 / top); buf = audioBuf;
-    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.1'); }
+    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.2'); }
     if (!model) {
-      await load('lib/model.js?v=1.1'); const { weights, ...rest } = BASIC_PITCH;
+      await load('lib/model.js?v=1.2'); const { weights, ...rest } = BASIC_PITCH;
       model = await tf.loadGraphModel(tf.io.fromMemory({ ...rest, weightData: Uint8Array.from(atob(weights), c => c.charCodeAt(0)).buffer }));
     }
     raw = await T.runModel(tf, model, audio, p => { say(`${Math.round(p * 100)}% done`); bar(p); });
@@ -296,11 +299,16 @@ $('wav').onclick = () => { const n = audio.length, d = new DataView(new ArrayBuf
 const canSave = f => { saver = f; $('saveb').hidden = !f; $('wav').hidden = !f || !buf; };
 canSave((name, data) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); });
 
+// ---------- installing as an app, and working offline
+navigator.serviceWorker?.register('sw.js').catch(() => {});
+let ask; addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('install').hidden = false; });
+$('install').onclick = () => { ask?.prompt(); ask = null; $('install').hidden = true; };
+
 // ---------- start: an example until something is recorded
 const S = 60 / 84, lick = [[0, .5, 69], [.5, .5, 72], [1, .33, 74], [1.33, .67, 76, 1], [2, .5, 72], [2.5, .5, 69], [3, .5, 67], [3.5, .5, 69, 1], [4, .5, 64], [4.5, .5, 67], [5, 1.5, 69], [7, .5, 72], [7.5, .5, 75], [8, .5, 74], [8.5, .5, 72], [9, .5, 69], [9.5, .5, 67], [10, 2, 69]];
 const example = () => { const q = T.quantise(T.groupEvents(lick.map(([t, l, p, g]) => ({ t: t * S, end: (t + l * .97) * S, p, a: 1, legato: !!g }))), T.clickBeats(84, 0, 12 * S), 'straight'); q.notes.forEach(n => n.id = nid++); score = { ...q, key: 'A minor', beatsPerBar: 4, bpm: 84, feel: 'straight' }; };
 const start = d => { if (d?.score) { score = d.score; nid = d.nid; $('title').value = d.title; } else example(); draw(); };
-load('lib/verovio.js?v=1.1').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
+load('lib/verovio.js?v=1.2').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
   vrv = new verovio.toolkit(); say('An example. Press the red button to play your own.');
   start(); inputs();
 }).catch(e => { console.error(e); say('The music engraver did not load. Reload the page to try again.'); });
