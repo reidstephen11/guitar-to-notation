@@ -196,6 +196,7 @@ const GRIDS = {
   straight: [{ at: [0, 6], cost: 0 }, { at: [0, 3, 6, 9], cost: 0.5 }, { at: [0, 4, 8], cost: 1.6, tri: true }],
   swing: [{ at: [0, 8], write: [0, 6], cost: 0 }, { at: [0, 4, 8], cost: 0.4, tri: true }, { at: [0, 3, 6, 9], cost: 2 }],
 };
+const SKIP = 45;
 // Put every event on the beat grid: the cheapest overall fit, one event per slot, in order.
 function quantise(ev, beats, feel) {
   const n = beats.length, len = i => (beats[Math.min(i + 1, n - 1)] - beats[Math.min(i, n - 2)]) || 0.6;
@@ -222,11 +223,13 @@ function quantise(ev, beats, feel) {
         for (const r of row) if (r.k) put(i + r.k, r.c, { prev: st, b, gi, slots: r.slots, from: i });
       });
     }
-    // an event with no free slot nearby may be left out, at a high price
-    for (const [i, st] of [...next]) if (i < E && ev[i].t < beats[b] + L) put(i + 1, st.c + 60, { prev: st, skip: i });
-    cur = new Map([...next].sort((a, z) => a[1].c - z[1].c).slice(0, 40));
+    // an event with no free slot nearby may be left out, at a price; one whose beat has gone by must be
+    for (let i = Math.min(...next.keys()); i < E && ev[i].t < beats[b] + L; i++) if (next.has(i)) put(i + 1, next.get(i).c + SKIP, { prev: next.get(i), skip: i });
+    let late = 0; while (late < E && ev[late].t < beats[b] + 0.5 * L) late++;
+    const due = ([i, st]) => st.c + SKIP * Math.max(0, late - i);
+    cur = new Map([...next].filter(([i]) => i >= late - 12).sort((x, z) => due(x) - due(z)).slice(0, 24));
   }
-  let end = null; for (const [i, st] of cur) { const c = st.c + (E - i) * 60; if (!end || c < end.c) end = { c, st }; }
+  let end = null; for (const [i, st] of cur) { const c = st.c + (E - i) * SKIP; if (!end || c < end.c) end = { c, st }; }
   const out = [], tri = new Set();
   for (let s = end?.st; s?.back; s = s.back.prev) {
     const k = s.back; if (k.skip !== undefined || !k.slots.length) continue;
