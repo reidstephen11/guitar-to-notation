@@ -165,6 +165,17 @@ function trackBeats(ev, bpm) {
   return beats;
 }
 
+// Even notes fit equally well half a beat out. Prefer the simpler reading, and a first note on the beat.
+function settleBeats(ev, beats) {
+  const half = beats.map((b, i) => i < beats.length - 1 ? (b + beats[i + 1]) / 2 : b + (b - beats[i - 1]) / 2);
+  half.unshift(half[0] - (beats[1] - beats[0]));
+  const rate = bs => { const q = quantise(ev, bs, 'straight'), z = quantise(ev, bs, 'swing'), late = Math.min(...[q, z].map(x => x.notes[0]?.tick % TPQ ? 1 : 0));
+    return Math.min(clumsy(ev, bs, 'straight'), clumsy(ev, bs, 'swing')) + 0.35 * late; };
+  const out = beats.length > 2 && rate(half) < rate(beats) - 0.05 ? half : beats;
+  while (out.length > 2 && ev[0].t > out[1] - 0.2 * (out[1] - out[0])) out.shift(); // bar 1 starts with the playing
+  return out;
+}
+
 function clickBeats(bpm, start, until) {
   const out = []; for (let t = start; t < until + 60 / bpm; t += 60 / bpm) out.push(t); return out;
 }
@@ -395,5 +406,5 @@ function toMusicXML(score, view = 'notation') {
   return x + '</part></score-partwise>\n';
 }
 
-const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, clickBeats, fitOffset, quantise, guessKey, spell, pieces, toMusicXML };
+const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, fitOffset, quantise, guessKey, spell, pieces, toMusicXML };
 if (typeof module !== 'undefined') module.exports = Transcribe;
