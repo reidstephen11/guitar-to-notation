@@ -343,11 +343,6 @@ function quantise(ev, beats, feel) {
     k.slots.forEach((si, q) => { const e = ev[k.from + q]; out.push({ tick: k.b * TPQ + w[si], ev: e }); });
   }
   out.sort((a, b) => a.tick - b.tick);
-  // A strum standing alone a 16th away from the beat is a late or early change of hand, not a rhythm.
-  out.forEach((q, i) => {
-    const at = q.tick % TPQ, to = at === 3 ? q.tick - 3 : q.tick + 3; if (q.ev.notes.length < 3 || at !== 3 && at !== 9 || tri.has(Math.floor(q.tick / TPQ))) return;
-    if ((out[i - 1]?.tick ?? -99) <= to - TPQ && (out[i + 1]?.tick ?? 1e9) >= to + TPQ) q.tick = to;
-  });
   const toTick = t => { let b = 0; while (b < n - 1 && beats[b + 1] <= t) b++; return (b + (t - beats[b]) / len(b)) * TPQ; };
   return {
     cost: end?.c ?? Infinity, tri: [...tri], notes: out.map((q, i) => {
@@ -358,9 +353,72 @@ function quantise(ev, beats, feel) {
       if (nx === Infinity) e = Math.ceil(e / TPQ) * TPQ;
       const prev = out[i - 1];
       return { tick: q.tick, dur: e - q.tick, pitches: q.ev.notes.map(n => n.p).sort((a, b) => a - b),
-        slur: !!(q.ev.legato && prev && q.ev.t - prev.ev.end < 0.1) };
+        slur: !!(q.ev.legato && prev && q.ev.t - prev.ev.end < 0.1), t: q.ev.t, at: toTick(q.ev.t) };
     }),
   };
+}
+
+// How much new sound starts within 0.08 s of time t, over all pitches at once: hears a soft strum inside a ringing chord.
+const freshSound = (() => {
+  const N = 1024, bins = []; for (let k = 4; k < 230; k += 2) bins.push(k);
+  let cos, win;
+  const spectrum = (audio, t) => {
+    if (!cos) { cos = Float32Array.from({ length: N }, (_, i) => Math.cos(2 * Math.PI * i / N)); win = cos.map(v => 0.5 - 0.5 * v); }
+    const s = t * RATE | 0; return bins.map(k => { let x = 0, y = 0; for (let i = 0; i < N; i++) { const v = win[i] * (audio[s + i] ?? 0), j = k * i; x += v * cos[j & 1023]; y += v * cos[(j + 256) & 1023]; } return Math.log(1e-3 + Math.hypot(x, y)); });
+  };
+  return (audio, t) => { let top = 0, at = t; for (let d = -0.08; d <= 0.081; d += 0.016) { const a = spectrum(audio, t + d - 0.03), b = spectrum(audio, t + d + 0.02); let f = 0; for (let i = 0; i < a.length; i++) f += Math.max(0, b[i] - a[i]); if (f > top) { top = f; at = t + d; } } return { top, at }; };
+})();
+// Strummed chords: people repeat a strumming pattern. Where most bars like this one agree, use that to settle doubtful
+// strums: one written a 16th out, one strum heard as two, or a faint sound between strums (a string catching, a
+// change of hand). Strums that are clear in the recording stay, on the pattern or off it. A soft strum is added only where the pattern
+// expects one and the recording has new sound at that moment.
+function steadyStrums(q, audio, beatsPerBar = 4, beats = null) {
+  const bar = beatsPerBar * TPQ, tri = new Set(q.tri), power = (t, d) => { let x = 1e-9, n = 1; for (let i = Math.max(0, t * RATE | 0); i < (t + d) * RATE && i < audio.length; i++, n++) x += audio[i] ** 2; return 10 * Math.log10(x / n); };
+  let ns = q.notes.map(n => ({ ...n, loud: power(n.t + 0.05, 0.08), rise: power(n.t + 0.05, 0.08) - power(n.t - 0.1, 0.08), fix: tri.has(Math.floor(n.tick / TPQ)) }));
+  const names = nameChords(ns, beatsPerBar);
+  ns = ns.filter((n, i) => !(i && n.slur && n.pitches.length === 1 && KINDS[names[i].kind][2].some(x => mod12(x + names[i].root) === mod12(n.pitches[0])))); // one string still ringing
+  const bars = Math.ceil((ns.at(-1).tick + 1) / bar), hits = Array.from({ length: bars }, () => new Set()); ns.forEach(n => hits[Math.floor(n.tick / bar)].add(n.tick % bar));
+  // for each bar: how many of the similar bars nearby have a strum at each place
+  const share = hits.map((h, b) => {
+    const like = hits.filter((g, c) => { if (c === b || Math.abs(c - b) > 6) return false; let both = 0; for (const x of h) if (g.has(x)) both++; return both >= 2 && both >= 0.5 * Math.max(g.size, 1) && both >= 0.5 * h.size; });
+    return like.length < 3 ? null : at => like.filter(g => g.has(at)).length / like.length;
+  });
+  const usual = n => share[Math.floor(n.tick / bar)]?.(n.tick % bar), taken = new Set(ns.map(n => n.tick));
+  for (const n of ns) { // written next to a place the pattern uses, and played nearly as close to it
+    const f = share[Math.floor(n.tick / bar)], here = f?.(n.tick % bar); if (!f || n.fix || here >= 0.3) continue;
+    for (const d of [-3, 3]) { const to = n.tick + d; if (to >= 0 && Math.floor(to / bar) === Math.floor(n.tick / bar) && !taken.has(to) && f(to % bar) >= 0.5 && Math.abs(n.at - to) < 2.4) { taken.delete(n.tick); n.tick = to; taken.add(to); break; } }
+  }
+  const drop = new Set(), after = nameChords(ns, beatsPerBar), chordAt = new Map(ns.map((n, i) => [n, after[i].root * 100 + after[i].kind]));
+  ns.forEach((n, i) => {
+    const s = usual(n); if (s === undefined || s >= 0.3) return;
+    const near = [ns[i - 1], ns[i + 1]].find(m => m && !drop.has(m) && Math.abs(m.t - n.t) < 0.17 && usual(m) >= 0.5);
+    if (near) { if (n.pitches.length > near.pitches.length) near.pitches = n.pitches; near.t = Math.min(near.t, n.t); drop.add(n); return; }
+    const peers = ns.filter(m => m !== n && Math.abs(m.tick - n.tick) < bar && usual(m) >= 0.5).map(m => m.loud).sort((x, y) => x - y);
+    const turn = [ns[i - 1], ns[i + 1]].some(m => m && chordAt.get(m) !== chordAt.get(n)); // the hand on its way to the next chord
+    if ((turn || n === ns.at(-1)) && n.rise < 5 && peers.length && n.loud < peers[peers.length >> 1] - 6) drop.add(n);
+  });
+  ns = ns.filter(n => !drop.has(n));
+  if (beats) share.forEach((f, b) => {
+    if (!f) return; const time = tick => { const x = tick / TPQ, i = Math.min(Math.floor(x), beats.length - 2); return beats[i] + (x - i) * (beats[i + 1] - beats[i]); };
+    const inBar = ns.filter(n => Math.floor(n.tick / bar) === b), gaps = [];
+    for (let at = 0; at < bar; at += 3) {
+      if (f(at) < 0.6 || inBar.some(n => Math.abs(n.tick - b * bar - at) < 3)) continue; const t = time(b * bar + at);
+      if (ns.some(n => Math.abs(n.t - t) < 0.12)) continue;
+      if (!gaps.length) for (let k = 0; k < bar; k += 1.5) { const x = time(b * bar + k); if (f(Math.round(k / 3) * 3) < 0.3 && !ns.some(n => Math.abs(n.t - x) < 0.17)) gaps.push(freshSound(audio, x).top); }
+      const quiet = gaps.sort((x, y) => x - y)[gaps.length >> 1], got = freshSound(audio, t), from = ns.findLast(n => n.tick < b * bar + at);
+      if (quiet && from && got.top > 1.6 * quiet) ns.push({ tick: b * bar + at, dur: 3, pitches: [...from.pitches], slur: false, t: got.at, at: b * bar + at });
+    }
+    ns.sort((x, y) => x.tick - y.tick);
+  });
+  // with no pattern to go by, a strum standing alone a 16th from the beat is only a little late or early
+  ns.forEach((n, i) => {
+    const at = n.tick % TPQ, to = at === 3 ? n.tick - 3 : n.tick + 3; if (n.pitches.length < 3 || n.fix || at !== 3 && at !== 9 || usual(n) >= 0.3) return;
+    if ((ns[i - 1]?.tick ?? -99) <= to - TPQ && (ns[i + 1]?.tick ?? 1e9) >= to + TPQ) n.tick = to;
+  });
+  ns.forEach((n, i) => { const old = q.notes.find(m => m.t === n.t) ?? n, end = old.tick + old.dur, nx = ns[i + 1]?.tick ?? Math.max(end, n.tick + 3); n.dur = nx - end <= TPQ || end > nx ? nx - n.tick : Math.max(3, end - n.tick); });
+  // what a dropped sound covered belongs to the strum before it
+  ns.forEach((n, i) => { const nx = ns[i + 1]; if (nx && [...drop].some(d => d.tick >= n.tick && d.tick < nx.tick)) n.dur = nx.tick - n.tick; });
+  return { ...q, notes: ns.map(({ loud, rise, fix, ...n }) => n) };
 }
 
 const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
@@ -591,5 +649,5 @@ function toMusicXML(score, view = 'notation') {
   return x + '</part></score-partwise>\n';
 }
 
-const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, fitOffset, quantise, guessKey, spell, KINDS, nameChords, chordName, chordShape, chordList, pieces, toMusicXML };
+const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, fitOffset, quantise, steadyStrums, freshSound, guessKey, spell, KINDS, nameChords, chordName, chordShape, chordList, pieces, toMusicXML };
 if (typeof module !== 'undefined') module.exports = Transcribe;
