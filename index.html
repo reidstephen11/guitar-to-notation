@@ -41,8 +41,8 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 /* before the first recording: two choices and nothing else */
 .blank :is(#title,#undo,#adjb,#saveb,#views .seg,.r){display:none}.blank nav{justify-content:flex-end}.blank #ver{position:fixed;top:21px;left:max(16px,3vw)}
 .empty main{padding:0;overflow:visible}.empty{grid-template-rows:auto 0 1fr}
-.empty footer{border:0;display:flex;flex-direction:column;justify-content:center;gap:26px;padding-bottom:16vh}
-.empty #recw{display:grid;justify-items:center;gap:10px;font-size:18px;font-weight:600;order:1}.empty #recw>span{display:block}.empty #open{order:2;align-self:center;padding:0 22px}.empty #say{order:3;max-width:34em}
+.empty footer{border:0;display:flex;flex-direction:column;justify-content:flex-start;gap:22px;padding-bottom:max(28px,env(safe-area-inset-bottom))}
+.empty #recw{display:grid;justify-items:center;gap:10px;font-size:18px;font-weight:600;order:3}.empty #recw>span{display:block}.empty #open{order:2;align-self:center;padding:0 22px}#intro{display:none}.empty #intro{display:block;order:0;margin:clamp(8px,5vh,56px) 0 auto;max-width:25em;text-align:center;font-size:18px;text-wrap:balance}#intro h1{font-size:clamp(28px,5vw,40px);line-height:1.15;margin:0 0 14px}#intro p{margin:0 0 10px;color:var(--mute)}#intro p:first-of-type{color:var(--ink)}.empty footer{overflow:auto}@media(max-height:620px){.empty footer{gap:10px;padding-bottom:12px;padding-top:0}.empty #intro{margin-top:0}#intro h1{font-size:26px;margin:0 0 6px}#intro p+p{display:none}.empty #rec{width:84px;height:84px}.empty #rec i,.empty #rec:hover i{width:64px;height:64px}}.empty #say{order:1;max-width:34em}
 .empty #rec{width:128px;height:128px;border-width:5px}.empty #rec i{width:100px;height:100px}.empty #rec:hover i{width:106px;height:106px}
 /* panels */
 .about{margin:0;font-size:14px;color:var(--mute)}.about a{color:inherit}
@@ -76,15 +76,15 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <button id="install" hidden>Install as an app</button>
 <p class="about">Your audio stays on this device. Nothing is uploaded. <a href="licences.txt">Credits and licences</a></p></div>
 <div class="pop" id="saves" hidden><button id="xml">Sheet music, for MuseScore</button><button id="mid">MIDI file</button><button id="wav" hidden>My recording</button></div>
-<main><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.7</span></div><div id="grips" hidden></div><div id="score"></div>
+<main><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.8</span></div><div id="grips" hidden></div><div id="score"></div>
 <div id="edit" role="toolbar" aria-label="Correct this note" hidden><div id="pick"><span><select id="croot" aria-label="Chord root"></select><select id="ckind" aria-label="Chord type"></select></span>Chord</div><div id="updn"><span><button data-e="down" aria-label="Lower">↓</button><button data-e="up" aria-label="Higher">↑</button></span><b id="which"></b></div><div><span><button data-e="early" aria-label="Earlier">←</button><button data-e="late" aria-label="Later">→</button></span>Move</div><div><span><button data-e="short" aria-label="Shorter">−</button><button data-e="long" aria-label="Longer">+</button></span>Length</div><div id="strg"><span><button data-e="thick" aria-label="Thicker string">↓</button><button data-e="thin" aria-label="Thinner string">↑</button></span><span id="strn">String</span></div><div><span><button data-e="del" aria-label="Delete">×</button></span>Delete</div></div>
 <div id="stage" hidden><div id="big"></div><div id="dots"></div><canvas id="wave"></canvas><div id="meter"><b></b></div></div></main>
-<footer><p id="say" role="status">Loading…</p>
+<footer><div id="intro"><h1>Guitar to notation</h1><p>Play your guitar and get it written down as sheet music, tab or a chord chart.</p><p>Record yourself or load a recording. Then you can play it back, correct it and save it.</p></div><p id="say" role="status">Loading…</p>
 <button id="open">Load<span> recording</span></button>
 <div id="recw"><button id="rec" aria-label="Record"><i></i></button><span aria-hidden="true">Record</span></div>
 <div class="r"><button id="playrec" hidden>My take</button><button id="play">Play</button></div>
 </footer>
-<script src="transcribe.js?v=1.7"></script>
+<script src="transcribe.js?v=1.8"></script>
 <script>{
 const $ = i => document.getElementById(i), T = Transcribe, say = t => $('say').textContent = t;
 let vrv, model, raw, audio, buf, score, sel = null, hist = [], clicked = null, beats = null, ctx, playing = null, live = null, saver = null, nid = 1;
@@ -223,9 +223,9 @@ async function listen(audioBuf) {
     const a = (await off.startRendering()).getChannelData(0); let top = 0; for (const v of a) top = Math.max(top, Math.abs(v));
     if (top < 0.003) { say('That recording is silent. Pick your amp or microphone under "Sound comes from" in settings (top right) and try again.'); return; }
     audio = a.map(v => v * 0.7 / top); buf = audioBuf;
-    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.7'); }
+    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.8'); }
     if (!model) {
-      await load('lib/model.js?v=1.7'); const { weights, ...rest } = BASIC_PITCH;
+      await load('lib/model.js?v=1.8'); const { weights, ...rest } = BASIC_PITCH;
       model = await tf.loadGraphModel(tf.io.fromMemory({ ...rest, weightData: Uint8Array.from(atob(weights), c => c.charCodeAt(0)).buffer }));
     }
     raw = await T.runModel(tf, model, audio, p => { say(`${Math.round(p * 100)}% done`); bar(p); });
@@ -347,7 +347,7 @@ $('install').onclick = () => { ask?.prompt(); ask = null; $('install').hidden = 
 
 // ---------- start: a blank page until something is recorded or loaded
 const start = d => { if (d?.score) { score = d.score; nid = d.nid; $('title').value = d.title; draw(); } else { layout(); facts(); } };
-load('lib/verovio.js?v=1.7').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
+load('lib/verovio.js?v=1.8').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
   vrv = new verovio.toolkit(); say('');
   start(); inputs();
 }).catch(e => { console.error(e); say('The music engraver did not load. Reload the page to try again.'); });
