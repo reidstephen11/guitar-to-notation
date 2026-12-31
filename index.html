@@ -24,7 +24,8 @@ main{overflow:auto;position:relative;padding:12px max(16px,3vw) 32px}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) #score>svg{filter:invert(1) hue-rotate(180deg)}}
 #score g.note{cursor:pointer}#score g.sel,#score g.sel *{fill:#dc2430;stroke:#dc2430;color:#dc2430}#score g.now,#score g.now *{fill:#1769d2;stroke:#1769d2;color:#1769d2}
 /* recording and listening take over the page */
-#ver{margin-left:auto;font-size:14px;color:var(--mute)}#views{display:flex;align-items:center;gap:12px;max-width:1180px;margin:0 auto 8px}#views .seg{width:min(290px,100%)}
+#ver{margin-left:auto;font-size:14px;color:var(--mute)}#views{display:flex;align-items:center;gap:12px;max-width:1180px;margin:0 auto 8px}#views .seg{width:min(350px,100%)}#views .seg button{padding:0 6px}
+#grips{display:flex;flex-wrap:wrap;gap:6px 18px;max-width:1180px;margin:14px auto 4px}#grips figure{margin:0;width:78px;text-align:center}#grips figcaption{font-size:18px;font-weight:700}#grips svg{display:block;width:100%;height:auto;fill:none;stroke:currentColor}#grips text{fill:currentColor;stroke:none;font:600 11px Figtree,system-ui,sans-serif}
 #stage{position:absolute;inset:0;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:22px;text-align:center;padding:16px;z-index:2}
 #big{font-size:min(26vh,30vw,220px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 #big.in{color:var(--mute)}#big.small{font-size:clamp(34px,6vw,54px)}
@@ -45,8 +46,8 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 .row{display:flex;gap:8px}.row>*{flex:1}.seg{display:flex;background:var(--soft);border-radius:10px;padding:3px}.seg button{flex:1;min-height:40px;background:none;padding:0 8px;border-radius:8px;font-size:15px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #bpm{text-align:center;font-size:20px;font-weight:700}input[type=range]{padding:0;accent-color:var(--red)}.ends{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
 #edit{position:absolute;z-index:3;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px;display:flex;gap:10px;box-shadow:0 8px 26px #0004}
-#edit div{display:grid;justify-items:center;font-size:13px}#edit div>span{display:flex}#edit button{background:none;min-width:40px;min-height:40px;padding:0 8px;font-size:19px}#edit button:hover{background:#8886}
-@media(max-width:640px){#title{font-size:19px}nav button{padding:0 10px}#rec{width:68px;height:68px}#rec i{width:48px;height:48px}footer button:not(#rec){padding:0 11px;font-size:15px}footer .r{gap:5px}footer .r button{padding:0 9px}footer{column-gap:8px}#edit{gap:2px;padding:4px}#edit button{min-width:36px;padding:0 4px}}
+#edit div{display:grid;justify-items:center;font-size:13px}#edit div>span{display:flex}#edit button{background:none;min-width:40px;min-height:40px;padding:0 8px;font-size:19px}#edit button:hover{background:#8886}#edit select{min-height:40px;padding:0 6px;background:#8884;font-size:16px}#edit option{color:var(--ink);background:var(--pop)}
+@media(max-width:640px){#grips{gap:6px 10px}#grips figure{width:61px}#edit #pick{display:grid}#title{font-size:19px}nav button{padding:0 10px}#rec{width:68px;height:68px}#rec i{width:48px;height:48px}footer button:not(#rec){padding:0 11px;font-size:15px}footer .r{gap:5px}footer .r button{padding:0 9px}footer{column-gap:8px}#edit{gap:2px;padding:4px}#edit button{min-width:36px;padding:0 4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <nav><input id="title" aria-label="Title" value="Example lick in A">
@@ -60,8 +61,8 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <div class="f" id="grid" hidden><span>Rhythm looks too fast or slow</span><div class="row"><button id="half">Half tempo</button><button id="dbl">Double tempo</button></div></div>
 <div class="f"><span>Bar lines in the wrong place</span><div class="row"><button id="bb">Move earlier</button><button id="bf">Move later</button></div></div></div>
 <div class="pop" id="saves" hidden><button id="xml">Sheet music, for MuseScore</button><button id="mid">MIDI file</button><button id="wav" hidden>My recording</button></div>
-<main><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option></select><span id="ver">v1.4</span></div><div id="score"></div>
-<div id="edit" role="toolbar" aria-label="Correct this note" hidden><div><span><button data-e="down" aria-label="Lower">↓</button><button data-e="up" aria-label="Higher">↑</button></span><b id="which"></b></div><div><span><button data-e="early" aria-label="Earlier">←</button><button data-e="late" aria-label="Later">→</button></span>Move</div><div><span><button data-e="short" aria-label="Shorter">−</button><button data-e="long" aria-label="Longer">+</button></span>Length</div><div id="strg"><span><button data-e="thick" aria-label="Thicker string">↓</button><button data-e="thin" aria-label="Thinner string">↑</button></span><span id="strn">String</span></div><div><span><button data-e="del" aria-label="Delete">×</button></span>Delete</div></div>
+<main><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.5</span></div><div id="grips" hidden></div><div id="score"></div>
+<div id="edit" role="toolbar" aria-label="Correct this note" hidden><div id="pick"><span><select id="croot" aria-label="Chord root"></select><select id="ckind" aria-label="Chord type"></select></span>Chord</div><div id="updn"><span><button data-e="down" aria-label="Lower">↓</button><button data-e="up" aria-label="Higher">↑</button></span><b id="which"></b></div><div><span><button data-e="early" aria-label="Earlier">←</button><button data-e="late" aria-label="Later">→</button></span>Move</div><div><span><button data-e="short" aria-label="Shorter">−</button><button data-e="long" aria-label="Longer">+</button></span>Length</div><div id="strg"><span><button data-e="thick" aria-label="Thicker string">↓</button><button data-e="thin" aria-label="Thinner string">↑</button></span><span id="strn">String</span></div><div><span><button data-e="del" aria-label="Delete">×</button></span>Delete</div></div>
 <div id="stage" hidden><div id="big"></div><div id="dots"></div><canvas id="wave"></canvas><div id="meter"><b></b></div></div></main>
 <footer><p id="say" role="status">Loading…</p>
 <button id="setb" aria-expanded="false"></button>
@@ -76,7 +77,7 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <button id="install" hidden>Install as an app</button>
 <p class="about">Your audio stays on this device. Nothing is uploaded. <a href="licences.txt">Credits and licences</a></p></div>
 </footer>
-<script src="transcribe.js?v=1.4"></script>
+<script src="transcribe.js?v=1.5"></script>
 <script>{
 const $ = i => document.getElementById(i), T = Transcribe, say = t => $('say').textContent = t;
 let vrv, model, raw, audio, buf, score, sel = null, hist = [], clicked = null, beats = null, ctx, playing = null, live = null, saver = null, nid = 1;
@@ -106,9 +107,23 @@ function draw() {
   score.title = $('title').value;
   const w = $('score').clientWidth, scale = w < 560 ? 38 : 58;
   vrv.setOptions({ pageWidth: Math.round(w * 100 / scale), pageHeight: 60000, adjustPageHeight: true, scale, header: 'none', footer: 'none', pageMarginLeft: 20, pageMarginRight: 20, pageMarginTop: 30, pageMarginBottom: 30, svgViewBox: true, breaks: 'auto', minLastJustification: 0.45 });
+  $('grips').hidden = $('view').value !== 'chart'; if (!$('grips').hidden) grips();
   vrv.loadData(T.toMusicXML(score, $('view').value));
   $('score').innerHTML = vrv.renderToSVG(1); mark(); facts();
   $('undo').disabled = !hist.length;
+}
+// Finger diagrams: one box for each chord in the piece
+function grips() {
+  const names = T.nameChords(score.notes, score.beatsPerBar), nice = s => s.replace(/b(?=$|\/|[^\d])/, '♭').replace(/#/g, '♯');
+  $('grips').innerHTML = T.chordList(score.notes, names, score.key).map(({ name, frets }) => {
+    const on = frets.filter(f => f > 0), top = Math.max(0, ...on), base = top <= 4 ? 1 : Math.min(...on), rows = Math.max(4, top - base + 1), X = i => 14 + i * 10, Y = f => 16 + (f - base + 0.5) * 13;
+    const low = Math.min(...on), at = frets.map((f, i) => f === low ? i : -1).filter(i => i >= 0), bar = !frets.includes(0) && at.length > 1 && on.length > 3 && at.at(-1) - at[0] > 1;
+    let g = `<path d="${frets.map((_, i) => `M${X(i)} 16v${rows * 13}`).join('')}${Array.from({ length: rows + 1 }, (_, i) => `M14 ${16 + i * 13}h50`).join('')}"/>`;
+    g += base === 1 ? '<path stroke-width="3" d="M13.5 15.5h51"/>' : `<text x="1" y="${Y(base) + 4}">${base}</text>`;
+    if (bar) g += `<path stroke-width="8" stroke-linecap="round" d="M${X(at[0])} ${Y(low)}H${X(at.at(-1))}"/>`;
+    frets.forEach((f, i) => { g += f === null ? `<path d="M${X(i) - 3} 5l6 6m0-6l-6 6"/>` : f === 0 ? `<circle cx="${X(i)}" cy="8" r="3"/>` : bar && f === low ? '' : `<circle cx="${X(i)}" cy="${Y(f)}" r="4" fill="currentColor"/>`; });
+    return `<figure><figcaption>${nice(name)}</figcaption><svg viewBox="0 0 72 ${20 + rows * 13}" role="img" aria-label="${name}, strings low to high: ${frets.map(f => f ?? 'x').join(' ')}">${g}</svg></figure>`;
+  }).join('');
 }
 const els = id => $('score').querySelectorAll(`g.note[id^="n${id}-"],g.note[id^="t${id}-"]`);
 function mark() {
@@ -116,9 +131,11 @@ function mark() {
   const n = sel && score?.notes.find(n => n.id === sel.id); $('edit').hidden = !n; if (!n) { sel = null; return; }
   sel.c = Math.min(sel.c, n.pitches.length - 1);
   $('score').querySelectorAll(`g.note[id^="n${sel.id}-${sel.c}-"],g.note[id^="t${sel.id}-${sel.c}-"]`).forEach(e => e.classList.add('sel'));
+  const chart = $('view').value === 'chart'; $('pick').hidden = !chart; $('updn').hidden = chart;
+  if (chart) { const c = T.nameChords(score.notes, score.beatsPerBar)[score.notes.indexOf(n)]; $('croot').value = c.root; $('ckind').value = c.kind; }
   const s = T.spell(n.pitches[sel.c], score.key);
   $('which').textContent = s.step + (s.alter ? (s.alter > 0 ? '♯' : '♭') : '');
-  $('strg').hidden = $('view').value === 'notation';
+  $('strg').hidden = chart || $('view').value === 'notation';
   if (!$('strg').hidden) $('strn').textContent = 'String ' + (T.fingering(score.notes)[score.notes.indexOf(n)][sel.c] + 1);
   // the toolbar sits just under the chosen note, inside the page
   const m = document.querySelector('main'), q = m.getBoundingClientRect(), g = $('score').querySelector('g.sel').getBoundingClientRect(), t = $('edit');
@@ -133,14 +150,15 @@ const push = () => { hist.push(JSON.stringify({ score, beats })); if (hist.lengt
 $('undo').onclick = () => { const h = hist.pop(); if (h) { ({ score, beats } = JSON.parse(h)); $('beats').value = score.beatsPerBar; $('bpm').value = Math.round(score.bpm); draw(); } };
 
 function edit(a) {
-  const ns = score.notes, i = ns.findIndex(n => n.id === sel?.id); if (i < 0) return; push();
+  const ns = score.notes, i = ns.findIndex(n => n.id === sel?.id), chart = $('view').value === 'chart'; if (i < 0 || chart && (a === 'up' || a === 'down')) return; push();
   const n = ns[i], step = t => score.tri.includes(Math.floor(t / 12)) ? 4 : 3, prev = i ? ns[i - 1].tick : -1, next = ns[i + 1]?.tick ?? Infinity, end = n.tick + n.dur;
   if (a === 'up' || a === 'down') { const p = n.pitches[sel.c] + (a === 'up' ? 1 : -1); if (p >= 40 && p <= 88 && !n.pitches.includes(p)) { n.pitches[sel.c] = p; delete n.on; n.pitches.sort((x, y) => x - y); sel.c = n.pitches.indexOf(p); } }
   if (a === 'thin' || a === 'thick') { // next string in that direction where the whole chord can still be held
     const p = n.pitches[sel.c], now = T.fingering(ns)[i][sel.c], ok = [...new Set(T.shapes(n).map(s => s.strings[sel.c]))].filter(s => a === 'thin' ? s < now : s > now).sort((x, y) => x - y);
     const to = a === 'thin' ? ok.at(-1) : ok[0]; if (to === undefined) { hist.pop(); say('That note can\'t be played on another string that way.'); return; } n.on = { [p]: to };
   }
-  if (a === 'del') { n.pitches.splice(sel.c, 1); if (!n.pitches.length) { ns.splice(i, 1); sel = null; } }
+  if (a === 'up' || a === 'down') delete n.chord;
+  if (a === 'del') { delete n.chord; if (chart) n.pitches = []; else n.pitches.splice(sel.c, 1); if (!n.pitches.length) { ns.splice(i, 1); sel = null; } }
   if (a === 'early') { const t = n.tick - step(n.tick - 1); if (t > prev && t >= 0) { n.tick = t; n.dur = end - t; if (i && ns[i - 1].tick + ns[i - 1].dur > t) ns[i - 1].dur = t - prev; } }
   if (a === 'late') { const t = n.tick + step(n.tick); if (t < next) { n.tick = t; n.dur = Math.max(step(t), end - t); } }
   if (a === 'long') { const t = end + step(end); if (t <= next) n.dur = t - n.tick; }
@@ -148,6 +166,16 @@ function edit(a) {
   if (sel && (a === 'up' || a === 'down')) pluck(audioCtx(), n.pitches[sel.c], ctx.currentTime, 0.5, ctx.destination);
   draw();
 }
+// Naming a chord by hand changes this strum and the ones after it, up to the next chord.
+$('croot').innerHTML = 'C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' ').map((t, i) => `<option value="${i}">${t}</option>`).join('');
+$('ckind').innerHTML = T.KINDS.map(([t], i) => `<option value="${i}">${t || 'major'}</option>`).join('');
+$('croot').onchange = $('ckind').onchange = () => {
+  const ns = score.notes, i = ns.findIndex(n => n.id === sel?.id); if (i < 0) return; push();
+  const names = T.nameChords(ns, score.beatsPerBar), c = { root: +$('croot').value, kind: +$('ckind').value, bass: null }, was = names[i], f = T.chordShape(c);
+  const ps = f ? f.map((x, k) => x === null ? null : T.TUNING[5 - k] + x).filter(p => p !== null) : T.KINDS[c.kind][2].map(t => 48 + c.root + t);
+  for (let j = i; j < ns.length && names[j].root === was.root && names[j].kind === was.kind; j++) { ns[j].pitches = [...ps]; ns[j].chord = { root: c.root, kind: c.kind }; delete ns[j].on; }
+  sel.c = 0; ps.forEach(p => pluck(audioCtx(), p, ctx.currentTime, 0.7, ctx.destination)); draw();
+};
 document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => edit(b.dataset.e));
 addEventListener('keydown', e => {
   if (/INPUT|SELECT/.test(e.target.tagName)) return;
@@ -169,10 +197,12 @@ function build({ fresh = false, regrid = false } = {}) {
   } else if (!beats || regrid) { if (fresh) $('bpm').value = bpm = T.guessTempo(ev); beats = T.settleBeats(ev, T.trackBeats(ev, bpm)); }
   const feel = $('feel').value || T.guessFeel(ev, beats), q = T.quantise(ev, beats, feel);
   q.notes.forEach(n => n.id = nid++);
-  score = { ...q, key: $('key').value || T.guessKey(q.notes), beatsPerBar: per, bpm, feel };
+  const chordy = q.notes.filter(n => n.pitches.length > 2).length > 0.5 * q.notes.length;
+  score = { ...q, key: $('key').value || T.guessKey(q.notes), beatsPerBar: per, bpm, feel, chordy };
+  if (fresh && chordy) $('view').value = 'chart'; else if (fresh && $('view').value === 'chart') $('view').value = 'notation';
   sel = null; draw(); $('grid').hidden = !!clicked; facts();
   const many = score.notes.reduce((s, n) => s + n.pitches.length, 0);
-  say(`${many} notes, ${score.key.replace('b', '♭').replace('#', '♯')}, ${Math.round(bpm)} bpm${feel === 'swing' ? ', swing' : ''}. Tap a note to correct it.`);
+  say(`${chordy ? score.notes.length + ' strums' : many + ' notes'}, ${score.key.replace('b', '♭').replace('#', '♯')}, ${Math.round(bpm)} bpm${feel === 'swing' ? ', swing' : ''}. Tap ${$('view').value === 'chart' ? 'a strum' : 'a note'} to correct it.`);
 }
 async function listen(audioBuf) {
   $('rec').disabled = $('open').disabled = true; panel(null); sel = null; mark(); busy(true); bar(0); stage('Writing it down', 'small');
@@ -182,9 +212,9 @@ async function listen(audioBuf) {
     const a = (await off.startRendering()).getChannelData(0); let top = 0; for (const v of a) top = Math.max(top, Math.abs(v));
     if (top < 0.003) { say('That recording is silent. Pick your amp or microphone under "Sound comes from" (left of the red button) and try again.'); return; }
     audio = a.map(v => v * 0.7 / top); buf = audioBuf;
-    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.4'); }
+    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.5'); }
     if (!model) {
-      await load('lib/model.js?v=1.4'); const { weights, ...rest } = BASIC_PITCH;
+      await load('lib/model.js?v=1.5'); const { weights, ...rest } = BASIC_PITCH;
       model = await tf.loadGraphModel(tf.io.fromMemory({ ...rest, weightData: Uint8Array.from(atob(weights), c => c.charCodeAt(0)).buffer }));
     }
     raw = await T.runModel(tf, model, audio, p => { say(`${Math.round(p * 100)}% done`); bar(p); });
@@ -308,7 +338,7 @@ $('install').onclick = () => { ask?.prompt(); ask = null; $('install').hidden = 
 const S = 60 / 84, lick = [[0, .5, 69], [.5, .5, 72], [1, .33, 74], [1.33, .67, 76, 1], [2, .5, 72], [2.5, .5, 69], [3, .5, 67], [3.5, .5, 69, 1], [4, .5, 64], [4.5, .5, 67], [5, 1.5, 69], [7, .5, 72], [7.5, .5, 75], [8, .5, 74], [8.5, .5, 72], [9, .5, 69], [9.5, .5, 67], [10, 2, 69]];
 const example = () => { const q = T.quantise(T.groupEvents(lick.map(([t, l, p, g]) => ({ t: t * S, end: (t + l * .97) * S, p, a: 1, legato: !!g }))), T.clickBeats(84, 0, 12 * S), 'straight'); q.notes.forEach(n => n.id = nid++); score = { ...q, key: 'A minor', beatsPerBar: 4, bpm: 84, feel: 'straight' }; };
 const start = d => { if (d?.score) { score = d.score; nid = d.nid; $('title').value = d.title; } else example(); draw(); };
-load('lib/verovio.js?v=1.4').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
+load('lib/verovio.js?v=1.5').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
   vrv = new verovio.toolkit(); say('An example. Press the red button to play your own.');
   start(); inputs();
 }).catch(e => { console.error(e); say('The music engraver did not load. Reload the page to try again.'); });
