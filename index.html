@@ -37,12 +37,12 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 #say{grid-column:1/-1;margin:0;text-align:center;color:var(--mute);font-size:15px;min-height:1.4em}
 #rec{width:76px;height:76px;border-radius:50%;padding:0;background:none;border:4px solid var(--ink);display:grid;place-items:center}
 #rec i{width:56px;height:56px;border-radius:50%;background:var(--red);transition:.18s}#rec:hover i{width:60px;height:60px}#rec.on i{width:30px;height:30px;border-radius:7px}
-#open{justify-self:start}#setb{color:var(--mute)}#recw>span{display:none}.r{justify-self:end;display:flex;gap:8px}
+#get{justify-self:start;display:flex}.kept:not(.empty) #open,.empty #listb span+span,body:not(.empty) #listb span:first-child{display:none}#setb{color:var(--mute)}#recw>span{display:none}.r{justify-self:end;display:flex;gap:8px}
 /* before the first recording: two choices and nothing else */
 .blank :is(#title,#undo,#adjb,#saveb,#views .seg,.r){display:none}.blank nav{justify-content:flex-end}.blank #ver{position:fixed;top:21px;left:max(16px,3vw)}
 .empty main{padding:0;overflow:visible}.empty{grid-template-rows:auto 0 1fr}
 .empty footer{border:0;display:flex;flex-direction:column;justify-content:flex-start;gap:22px;padding-bottom:max(28px,env(safe-area-inset-bottom))}
-.empty #recw{display:grid;justify-items:center;gap:10px;font-size:18px;font-weight:600;order:3}.empty #recw>span{display:block}.empty #open{order:2;align-self:center;padding:0 22px}#intro{display:none}.empty #intro{display:block;order:0;margin:clamp(8px,5vh,56px) 0 auto;max-width:25em;text-align:center;font-size:18px;text-wrap:balance}#intro h1{font-size:clamp(28px,5vw,40px);line-height:1.15;margin:0 0 14px}#intro p{margin:0 0 10px;color:var(--mute)}#intro p:first-of-type{color:var(--ink)}.empty footer{overflow:auto}@media(max-height:620px){.empty footer{gap:10px;padding-bottom:12px;padding-top:0}.empty #intro{margin-top:0}#intro h1{font-size:26px;margin:0 0 6px}#intro p+p{display:none}.empty #rec{width:84px;height:84px}.empty #rec i,.empty #rec:hover i{width:64px;height:64px}}.empty #say{order:1;max-width:34em}
+.empty #recw{display:grid;justify-items:center;gap:10px;font-size:18px;font-weight:600;order:3}.empty #recw>span{display:block}.empty #get{order:2;align-self:center;flex-direction:column;align-items:center;gap:10px}.empty #get button{padding:0 22px}.empty #listb{background:none;text-decoration:underline;text-underline-offset:4px}#intro{display:none}.empty #intro{display:block;order:0;margin:clamp(8px,5vh,56px) 0 auto;max-width:25em;text-align:center;font-size:18px;text-wrap:balance}#intro h1{font-size:clamp(28px,5vw,40px);line-height:1.15;margin:0 0 14px}#intro p{margin:0 0 10px;color:var(--mute)}#intro p:first-of-type{color:var(--ink)}.empty footer{overflow:auto}@media(max-height:620px){.empty footer{gap:10px;padding-bottom:12px;padding-top:0}.empty #intro{margin-top:0}#intro h1{font-size:26px;margin:0 0 6px}#intro p+p{display:none}body.empty #rec{width:88px;height:88px}body.empty #rec i,body.empty #rec:hover i{width:66px;height:66px}.empty #recw{gap:4px}}.empty #say{order:1;max-width:34em}
 .empty #rec{width:128px;height:128px;border-width:5px}.empty #rec i{width:100px;height:100px}.empty #rec:hover i{width:106px;height:106px}
 /* panels */
 .about{margin:0;font-size:14px;color:var(--mute)}.about a{color:inherit}
@@ -54,6 +54,9 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 #edit{position:absolute;z-index:3;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px;display:flex;gap:10px;box-shadow:0 8px 26px #0004}
 #edit div{display:grid;justify-items:center;font-size:13px}#edit div>span{display:flex}#edit button{background:none;min-width:40px;min-height:40px;padding:0 8px;font-size:19px}#edit button:hover{background:#8886}#edit select{min-height:40px;padding:0 6px;background:#8884;font-size:16px}#edit option{color:var(--ink);background:var(--pop)}
 @media(max-width:640px){body:not(.empty) #open span{display:none}#grips{gap:6px 10px}#grips figure{width:61px}#edit #pick{display:grid}#title{font-size:19px}nav button{padding:0 10px}body:not(.empty) #rec{width:68px;height:68px}body:not(.empty) #rec:not(.on) i{width:48px;height:48px}footer button:not(#rec){padding:0 11px;font-size:15px}footer .r{gap:5px}footer .r button{padding:0 9px}footer{column-gap:8px}#edit{gap:2px;padding:4px}#edit button{min-width:36px;padding:0 4px}}
+#takes{top:62px;left:50%;transform:translateX(-50%);width:min(460px,calc(100vw - 24px));gap:12px}#takes .ends{margin:0;display:block;text-align:center}
+#list{display:grid;gap:4px}#list>div{display:flex;gap:4px}#list button{background:none;height:auto;padding:9px 12px;text-align:left}#list button:hover,#list .cur{background:var(--soft)}#list button:first-child{flex:1;overflow:hidden}#list b,#list small{display:block;overflow:hidden;text-overflow:ellipsis}#list small{font-size:14px;font-weight:500;color:var(--mute)}#list button+button{color:var(--mute)}#list button.sure{background:var(--red);color:#fff}
+#lvl{margin:0;min-height:1.5em;font-size:19px;font-weight:600;color:light-dark(#b3141f,#ff8088)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body class="blank empty">
 <nav><input id="title" aria-label="Title" value="My recording">
@@ -75,16 +78,17 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <input id="file" type="file" accept="audio/*,video/mp4,video/quicktime,.m4a,.wav,.mp3" hidden>
 <button id="install" hidden>Install as an app</button>
 <p class="about">Your audio stays on this device. Nothing is uploaded. <a href="licences.txt">Credits and licences</a></p></div>
+<div class="pop" id="takes" role="dialog" aria-label="My recordings" hidden><div id="list"></div><button id="open2">Load recording</button><p class="ends">Kept on this device only.</p></div>
 <div class="pop" id="saves" hidden><button id="xml">Sheet music, for MuseScore</button><button id="mid">MIDI file</button><button id="wav" hidden>My recording</button></div>
-<main><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.8</span></div><div id="grips" hidden></div><div id="score"></div>
+<main id="main"><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.9</span></div><div id="grips" hidden></div><div id="score"></div>
 <div id="edit" role="toolbar" aria-label="Correct this note" hidden><div id="pick"><span><select id="croot" aria-label="Chord root"></select><select id="ckind" aria-label="Chord type"></select></span>Chord</div><div id="updn"><span><button data-e="down" aria-label="Lower">↓</button><button data-e="up" aria-label="Higher">↑</button></span><b id="which"></b></div><div><span><button data-e="early" aria-label="Earlier">←</button><button data-e="late" aria-label="Later">→</button></span>Move</div><div><span><button data-e="short" aria-label="Shorter">−</button><button data-e="long" aria-label="Longer">+</button></span>Length</div><div id="strg"><span><button data-e="thick" aria-label="Thicker string">↓</button><button data-e="thin" aria-label="Thinner string">↑</button></span><span id="strn">String</span></div><div><span><button data-e="del" aria-label="Delete">×</button></span>Delete</div></div>
-<div id="stage" hidden><div id="big"></div><div id="dots"></div><canvas id="wave"></canvas><div id="meter"><b></b></div></div></main>
+<div id="stage" hidden><div id="big"></div><div id="dots"></div><canvas id="wave"></canvas><p id="lvl" role="status"></p><div id="meter"><b></b></div></div></main>
 <footer><div id="intro"><h1>Guitar to notation</h1><p>Play your guitar and get it written down as sheet music, tab or a chord chart.</p><p>Record yourself or load a recording. Then you can play it back, correct it and save it.</p></div><p id="say" role="status">Loading…</p>
-<button id="open">Load<span> recording</span></button>
+<div id="get"><button id="listb" aria-expanded="false" hidden><span>My recordings</span><span>Recordings</span></button><button id="open">Load<span> recording</span></button></div>
 <div id="recw"><button id="rec" aria-label="Record"><i></i></button><span aria-hidden="true">Record</span></div>
 <div class="r"><button id="playrec" hidden>My take</button><button id="play">Play</button></div>
 </footer>
-<script src="transcribe.js?v=1.8"></script>
+<script src="transcribe.js?v=1.9"></script>
 <script>{
 const $ = i => document.getElementById(i), T = Transcribe, say = t => $('say').textContent = t;
 let vrv, model, raw, audio, buf, score, sel = null, hist = [], clicked = null, beats = null, ctx, playing = null, live = null, saver = null, nid = 1;
@@ -102,12 +106,12 @@ const segs = ['view', 'mode', 'feel', 'beats', 'click'].map(id => { const s = $(
   [...s.options].forEach((o, i) => { const b = document.createElement('button'); b.textContent = o.text; b.onclick = e => { e.preventDefault(); s.selectedIndex = i; paint(); s.dispatchEvent(new Event('change')); }; d.append(b); }); return paint; });
 // the opening screen says something only when the click track is on
 const hint = () => { if (vrv && !score && !live) say($('click').value ? `Click track on, ${$('bpm').value} bpm` : ''); };
-const layout = () => { document.body.classList.toggle('blank', !score); document.body.classList.toggle('empty', !score && $('stage').hidden); };
+const layout = () => { document.body.classList.toggle('kept', !$('listb').hidden); document.body.classList.toggle('blank', !score); document.body.classList.toggle('empty', !score && $('stage').hidden); if (!score) { $('score').innerHTML = ''; $('grips').hidden = true; } };
 const facts = () => { segs.forEach(f => f()); hint(); $('tempo').hidden = !$('click').value && (!raw || !!clicked); };
-const POPS = { setb: 'setup', adjb: 'adjust', saveb: 'saves' };
+const POPS = { setb: 'setup', adjb: 'adjust', saveb: 'saves', listb: 'takes' };
 const panel = open => { for (const [b, p] of Object.entries(POPS)) { $(p).hidden = p !== open; $(b).setAttribute('aria-expanded', p === open); } };
 for (const [b, p] of Object.entries(POPS)) $(b).onclick = () => panel($(p).hidden ? p : null);
-addEventListener('pointerdown', e => { if (!e.target.closest('.pop,#setb,#adjb,#saveb')) panel(null); });
+addEventListener('pointerdown', e => { if (!e.target.closest('.pop,#setb,#adjb,#saveb,#listb')) panel(null); });
 addEventListener('keydown', e => { if (e.key === 'Escape') { panel(null); sel = null; mark(); } });
 const stage = (text, cls = '') => { $('stage').hidden = text == null; layout(); if (text != null) { $('big').textContent = text; $('big').className = cls; } };
 
@@ -120,7 +124,7 @@ function draw() {
   $('grips').hidden = $('view').value !== 'chart'; if (!$('grips').hidden) grips();
   vrv.loadData(T.toMusicXML(score, $('view').value));
   $('score').innerHTML = vrv.renderToSVG(1); mark(); facts();
-  $('undo').disabled = !hist.length;
+  $('undo').disabled = !hist.length; keepScore();
 }
 // Finger diagrams: one box for each chord in the piece
 function grips() {
@@ -193,6 +197,51 @@ addEventListener('keydown', e => {
   const a = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'early', ArrowRight: 'late', Backspace: 'del', Delete: 'del' }[e.key]; if (sel && a) { e.preventDefault(); edit(a); }
 });
 
+// ---------- past recordings, kept in this browser
+let db = null, take = null; // take = the recording on the page, as stored
+const store = (mode, f) => new Promise((ok, no) => { const t = db.transaction(['takes', 'sound'], mode), q = f(t); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); });
+async function openStore() {
+  try {
+    db = await new Promise((ok, no) => { const q = indexedDB.open('guitar-notes', 1); q.onupgradeneeded = () => { q.result.createObjectStore('takes', { keyPath: 'id' }); q.result.createObjectStore('sound', { keyPath: 'id' }); }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); q.onblocked = () => no(Error('blocked')); });
+    await listTakes();
+  } catch { db = null; }
+}
+const pack = m => { const w = m[0].length, d = new Uint8Array(m.length * w); m.forEach((r, i) => { for (let k = 0; k < w; k++) d[i * w + k] = Math.round(Math.max(0, Math.min(1, r[k])) * 255); }); return { w, d }; };
+const unpack = ({ w, d }) => Array.from({ length: d.length / w }, (_, i) => Array.from(d.subarray(i * w, i * w + w), v => v / 255));
+async function listTakes() {
+  if (!db) return; const all = (await store('readonly', t => t.objectStore('takes').getAll())).sort((a, b) => b.id - a.id);
+  $('listb').hidden = !all.length; layout(); if (!all.length && !$('takes').hidden) panel(null);
+  $('list').replaceChildren(...all.map(k => {
+    const row = document.createElement('div'), go = document.createElement('button'), x = document.createElement('button'), b = document.createElement('b'), m = document.createElement('small');
+    b.textContent = k.title || 'Untitled'; m.textContent = `${new Date(k.id).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}, ${Math.floor(k.secs / 60)}:${String(Math.floor(k.secs % 60)).padStart(2, '0')}`;
+    go.append(b, m); go.onclick = () => openTake(k.id); if (take?.id === k.id) go.className = 'cur';
+    x.textContent = 'Delete'; x.setAttribute('aria-label', 'Delete ' + b.textContent);
+    x.onclick = async () => { if (x.className !== 'sure') { x.className = 'sure'; x.textContent = 'Delete for good?'; setTimeout(() => { x.className = ''; x.textContent = 'Delete'; }, 4000); return; }
+      if (take?.id === k.id) take = null; await store('readwrite', t => { t.objectStore('takes').delete(k.id); t.objectStore('sound').delete(k.id); }); listTakes(); };
+    row.append(go, x); return row;
+  }));
+}
+// The sound is stored the moment a recording ends, before it is written out, so nothing can lose it.
+async function keepSound() {
+  if (!db) return; const id = Math.max(Date.now(), (take?.id ?? 0) + 1); take = { id, title: $('title').value, secs: audio.length / T.RATE, clicked };
+  try { await store('readwrite', t => { t.objectStore('sound').put({ id, pcm: Int16Array.from(audio, v => Math.max(-1, Math.min(1, v)) * 32767) }); t.objectStore('takes').put(take); }); navigator.storage?.persist?.().catch(() => {}); }
+  catch (e) { take = null; full = true; }
+  listTakes();
+}
+let full = false, later;
+const keepScore = () => { if (!db || !take || !score) return; clearTimeout(later); const k = take; Object.assign(k, { title: $('title').value, score, beats, view: $('view').value }); later = setTimeout(flush, 400); };
+async function flush() { clearTimeout(later); later = null; if (db && take?.score) { try { await store('readwrite', t => t.objectStore('takes').put(take)); listTakes(); } catch {} } }
+addEventListener('pagehide', () => later && flush());
+async function openTake(id) {
+  if (live || $('rec').disabled) return; stop(); panel(null); if (later) await flush();
+  const [k, s] = await Promise.all([store('readonly', t => t.objectStore('takes').get(id)), store('readonly', t => t.objectStore('sound').get(id))]); if (!k || !s) { say('That recording could not be opened.'); return; }
+  take = k; audio = Float32Array.from(s.pcm, v => v / 32767); buf = audioCtx().createBuffer(1, audio.length, T.RATE); buf.copyToChannel(audio, 0); clicked = k.clicked; $('title').value = k.title; hist = []; sel = null; $('playrec').hidden = false; $('wav').hidden = !saver;
+  if (!k.score || !s.raw) { score = null; await write(); return; }
+  raw = { frames: unpack(s.raw.frames), onsets: unpack(s.raw.onsets) }; score = structuredClone(k.score); beats = k.beats; nid = Math.max(0, ...score.notes.map(n => n.id)) + 1;
+  $('view').value = k.view || 'notation'; $('beats').value = score.beatsPerBar; $('bpm').value = Math.round(score.bpm); $('grid').hidden = !!clicked; draw(); $('main').scrollTop = 0;
+  say(`Opened. Tap ${$('view').value === 'chart' ? 'a strum' : 'a note'} to correct it.`);
+}
+
 // ---------- recording to notes
 function build({ fresh = false, regrid = false } = {}) {
   if (!raw) { if (score) { score.key = $('key').value || T.guessKey(score.notes); score.feel = $('feel').value || score.feel; draw(); } return; }
@@ -216,31 +265,51 @@ function build({ fresh = false, regrid = false } = {}) {
   say(`${chordy ? score.notes.length + ' strums' : many + ' notes'}, ${score.key.replace('b', '♭').replace('#', '♯')}, ${Math.round(bpm)} bpm${feel === 'swing' ? ', swing' : ''}. Tap ${$('view').value === 'chart' ? 'a strum' : 'a note'} to correct it.`);
 }
 async function listen(audioBuf) {
-  $('rec').disabled = $('open').disabled = true; panel(null); sel = null; mark(); busy(true); bar(0); stage('Writing it down', 'small');
+  $('rec').disabled = $('open').disabled = $('listb').disabled = true; panel(null); sel = null; mark(); if (later) await flush(); busy(true); bar(0); stage('Writing it down', 'small');
   try {
     const len = Math.ceil(audioBuf.duration * T.RATE), off = new OfflineAudioContext(1, Math.max(len, 1), T.RATE), s = off.createBufferSource();
     s.buffer = audioBuf; s.connect(off.destination); s.start();
     const a = (await off.startRendering()).getChannelData(0); let top = 0; for (const v of a) top = Math.max(top, Math.abs(v));
     if (top < 0.003) { say('That recording is silent. Pick your amp or microphone under "Sound comes from" in settings (top right) and try again.'); return; }
-    audio = a.map(v => v * 0.7 / top); buf = audioBuf;
-    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.8'); }
+    audio = a.map(v => v * 0.7 / top); buf = audioBuf; score = null; await keepSound(); await write();
+  } catch (e) { console.error(e); say('That did not work: ' + e.message); }
+  finally { $('rec').disabled = $('open').disabled = $('listb').disabled = false; stage(null); }
+}
+// The sound in "audio" to notes on the page.
+async function write() {
+  $('rec').disabled = $('open').disabled = $('listb').disabled = true; busy(true); bar(0); stage('Writing it down', 'small'); const on = await awake();
+  try {
+    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.9'); }
     if (!model) {
-      await load('lib/model.js?v=1.8'); const { weights, ...rest } = BASIC_PITCH;
+      await load('lib/model.js?v=1.9'); const { weights, ...rest } = BASIC_PITCH;
       model = await tf.loadGraphModel(tf.io.fromMemory({ ...rest, weightData: Uint8Array.from(atob(weights), c => c.charCodeAt(0)).buffer }));
     }
     raw = await T.runModel(tf, model, audio, p => { say(`${Math.round(p * 100)}% done`); bar(p); });
     bar(0); beats = null; hist = []; $('playrec').hidden = false; $('wav').hidden = !saver;
     build({ fresh: true });
+    if (db && take) { const id = take.id, r = { frames: pack(raw.frames), onsets: pack(raw.onsets) }; store('readwrite', t => { const o = t.objectStore('sound'); o.get(id).onsuccess = e => e.target.result && o.put({ ...e.target.result, raw: r }); }).catch(() => {}); }
+    if (full) { full = false; say('There is no room left to keep this recording. Delete an old one under Recordings, or use Save.'); }
   } catch (e) { console.error(e); say('That did not work: ' + e.message); }
-  finally { $('rec').disabled = $('open').disabled = false; stage(null); }
+  finally { on?.release().catch(() => {}); $('rec').disabled = $('open').disabled = $('listb').disabled = false; stage(null); }
 }
 const bar = x => $('meter').firstChild.style.width = Math.min(100, x * 100) + '%';
 const levels = []; // the last few seconds of loudness, drawn while recording
 function wave(x) { levels.push(x); if (levels.length > 90) levels.shift(); const c = $('wave'), w = c.width = c.clientWidth * 2, h = c.height = c.clientHeight * 2, g = c.getContext('2d'); g.fillStyle = getComputedStyle(c).color;
   levels.forEach((v, i) => { const y = Math.max(4, Math.min(1, v * 1.4) * h); g.fillRect(w - (levels.length - i) * w / 90, (h - y) / 2, w / 90 * 0.55, y); }); }
-const busy = on => { $('meter').hidden = !on; $('wave').hidden = $('dots').hidden = on; };
+const busy = on => { $('meter').hidden = !on; $('wave').hidden = $('dots').hidden = $('lvl').hidden = on; };
 
 // ---------- recorder
+const awake = async () => { try { return await navigator.wakeLock?.request('screen'); } catch { return null; } }; // keeps the screen on
+let screen_ = null; document.addEventListener('visibilitychange', async () => { if (live && document.visibilityState === 'visible') screen_ = await awake(); });
+// What to tell the player about the level: loud = share of samples at the very top, m = the peak of this moment.
+function meter() {
+  let peaks = [], hot = -9, any = false;
+  return (m, clipped, t) => {
+    peaks.push([t, m]); peaks = peaks.filter(p => t - p[0] < 4); const top = Math.max(...peaks.map(p => p[1]));
+    if (clipped) hot = t; if (top > 0.012) any = true;
+    return t - hot < 4 ? 'Too loud, it is distorting. Turn down or move back.' : t < 4 ? '' : !any ? 'No sound yet. Check the input in settings.' : top > 0.012 && top < 0.05 ? 'Too quiet. Turn up or move closer.' : '';
+  };
+}
 const beep = (c, t, hi) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = hi ? 4200 : 3100; g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.035); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.04); };
 async function record() {
   if (!navigator.mediaDevices?.getUserMedia) { say('Recording is not available here. Load a recording instead.'); return; }
@@ -250,11 +319,14 @@ async function record() {
   catch (e) { say(e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'No sound input found. Plug in the amp or a microphone.' : 'The microphone is not allowed here. Allow it if the browser asks, or load a recording instead.'); return; }
   await inputs(stream.getAudioTracks()[0].getSettings().deviceId);
   const inp = c.createMediaStreamSource(stream), sp = c.createScriptProcessor(4096, 2, 1), L = [], R = [], bpm = Math.min(220, Math.max(40, +$('bpm').value || 90)), per = +$('beats').value, click = !!$('click').value;
+  const check = meter(), t0 = c.currentTime; $('lvl').textContent = ''; awake().then(k => { screen_ = k; if (!live) k?.release(); });
   let r0 = null; const go = c.currentTime + (click ? 0.4 : 0), b = 60 / bpm; let k = 0;
   sp.onaudioprocess = e => {
     r0 ??= c.currentTime - 4096 / c.sampleRate;
     const l = e.inputBuffer.getChannelData(0), r = e.inputBuffer.getChannelData(1); L.push(l.slice()); R.push(r.slice());
     let m = 0; for (const v of l) m = Math.max(m, Math.abs(v)); for (const v of r) m = Math.max(m, Math.abs(v)); wave(m);
+    let flat = 0; for (const x of [l, r]) for (let i = 1; i < x.length; i++) if (Math.abs(x[i]) > 0.985 && Math.abs(x[i - 1]) > 0.985) flat++;
+    const tip = check(m, flat > 2, c.currentTime - t0); if ($('lvl').textContent !== tip) $('lvl').textContent = tip;
   };
   inp.connect(sp); sp.connect(c.destination);
   const timer = setInterval(() => {
@@ -262,10 +334,10 @@ async function record() {
     while (go + k * b < c.currentTime + 0.25) { beep(c, go + k * b, k % per === 0); k++; }
     const n = Math.floor((c.currentTime - go) / b); stage(Math.max(0, n) % per + 1, n < per ? 'in' : ''); [...$('dots').children].forEach((d, i) => d.classList.toggle('on', n >= per && i === n % per)); say(n < per ? 'Get ready' : `Recording, bar ${Math.floor(n / per)}. Press the red button to stop.`);
   }, 50);
-  panel(null); levels.length = 0; busy(false); $('dots').innerHTML = click ? '<i></i>'.repeat(per) : ''; $('rec').classList.add('on'); $('rec').setAttribute('aria-label', 'Stop'); $('play').disabled = $('playrec').disabled = $('setb').disabled = true; $('open').disabled = true;
+  panel(null); levels.length = 0; busy(false); $('dots').innerHTML = click ? '<i></i>'.repeat(per) : ''; $('rec').classList.add('on'); $('rec').setAttribute('aria-label', 'Stop'); $('play').disabled = $('playrec').disabled = $('setb').disabled = true; $('open').disabled = $('listb').disabled = true;
   live = () => {
-    live = null; clearInterval(timer); sp.onaudioprocess = null; inp.disconnect(); sp.disconnect(); stream.getTracks().forEach(t => t.stop()); bar(0);
-    $('rec').classList.remove('on'); $('rec').setAttribute('aria-label', 'Record'); $('play').disabled = $('playrec').disabled = $('setb').disabled = false; stage(null);
+    live = null; screen_?.release().catch(() => {}); screen_ = null; $('lvl').textContent = ''; clearInterval(timer); sp.onaudioprocess = null; inp.disconnect(); sp.disconnect(); stream.getTracks().forEach(t => t.stop()); bar(0);
+    $('rec').classList.remove('on'); $('rec').setAttribute('aria-label', 'Record'); $('play').disabled = $('playrec').disabled = $('setb').disabled = $('open').disabled = $('listb').disabled = false; stage(null);
     if (!L.length) { say('Nothing was recorded.'); return; }
     const out = c.createBuffer(2, L.length * 4096, c.sampleRate); L.forEach((x, i) => out.copyToChannel(x, 0, i * 4096)); R.forEach((x, i) => out.copyToChannel(x, 1, i * 4096));
     $('title').value = 'My recording';
@@ -279,7 +351,7 @@ async function inputs(cur) {
 }
 $('rec').onclick = () => live ? live() : record();
 navigator.mediaDevices?.addEventListener?.('devicechange', () => inputs());
-$('open').onclick = () => $('file').click();
+$('open').onclick = $('open2').onclick = () => { panel(null); $('file').click(); };
 async function openFile(f) { stop(); say('Opening the file…'); try { const b = await audioCtx().decodeAudioData(await f.arrayBuffer()); clicked = null; $('title').value = f.name.replace(/\.\w+$/, ''); await listen(b); } catch { say('That file could not be read as audio. Try WAV, MP3 or M4A.'); } }
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); };
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !live) openFile(f); });
@@ -347,8 +419,8 @@ $('install').onclick = () => { ask?.prompt(); ask = null; $('install').hidden = 
 
 // ---------- start: a blank page until something is recorded or loaded
 const start = d => { if (d?.score) { score = d.score; nid = d.nid; $('title').value = d.title; draw(); } else { layout(); facts(); } };
-load('lib/verovio.js?v=1.8').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
-  vrv = new verovio.toolkit(); say('');
+load('lib/verovio.js?v=1.9').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
+  vrv = new verovio.toolkit(); say(''); openStore();
   start(); inputs();
 }).catch(e => { console.error(e); say('The music engraver did not load. Reload the page to try again.'); });
 }</script></body></html>
