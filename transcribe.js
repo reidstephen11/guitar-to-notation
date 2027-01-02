@@ -670,6 +670,21 @@ function pieces(start, dur, bar, isTri) {
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+// Chord names for a tune with chords in it: [tick, chord] wherever the chord changes. Single notes are not named. When
+// notes lead into a bar's first chord, the name goes at the start of the bar, as on a lead sheet.
+function tuneChords(notes, beatsPerBar) {
+  const bar = beatsPerBar * TPQ, hits = notes.filter(n => n.chord || new Set(n.pitches.map(mod12)).size > 2), names = nameChords(hits, beatsPerBar), out = [];
+  hits.forEach((n, i) => {
+    const q = hits[i - 1], c = names[i], b = names[i - 1], from = n.tick - n.tick % bar; if (q && b.root === c.root && b.kind === c.kind && b.bass === c.bass) return;
+    out.push([n.tick - from <= bar / 2 && !(q && q.tick + q.dur > from) ? from : n.tick, c]);
+  });
+  return out;
+}
+// The chord under every note: in a tune with a few chords, single notes belong to the chord they are played over.
+function songChords(notes, beatsPerBar) {
+  const some = notes.length && notes.filter(n => n.pitches.length > 2).length <= 0.5 * notes.length, at = some ? tuneChords(notes, beatsPerBar) : [];
+  return at.length ? notes.map(n => ({ ...(at.filter(([t]) => t <= n.tick).at(-1) ?? at[0])[1] })) : nameChords(notes, beatsPerBar);
+}
 // score = {notes:[{id,tick,dur,pitches,slur,on}], tri:[beat], key, beatsPerBar, bpm, feel, title}; view = notation, tab, both or chart (slashes under chord names)
 function toMusicXML(score, view = 'notation') {
   const staves = view === 'both' ? ['notation', 'tab'] : [view], two = staves.length > 1;
@@ -686,11 +701,13 @@ function toMusicXML(score, view = 'notation') {
   let pos = 0;
   notes.forEach((n, i) => { if (n.tick > pos) lay(pos, n.tick, null); const to = Math.min(n.tick + n.dur, notes[i + 1]?.tick ?? Infinity); lay(n.tick, to, n); pos = to; });
   if (pos < bars * bar) lay(pos, bars * bar, null);
-  const chart = view === 'chart', names = score.chordy || chart ? nameChords(notes, score.beatsPerBar) : null;
+  const chart = view === 'chart', names = score.chordy || chart ? songChords(notes, score.beatsPerBar) : null, over = new Map(names ? [] : tuneChords(notes, score.beatsPerBar));
   const strings = view === 'notation' || chart ? [] : fingering(notes);
   const [, mode] = score.key.split(' '), ti = TONICS[mode].indexOf(score.key.split(' ')[0]);
   const slurTo = new Set(notes.map((n, i) => n.slur ? i : -1).filter(i => i > 0));
   const idx = new Map(notes.map((n, i) => [n, i]));
+  const part = (tag, pc) => { const s = spell(60 + pc, score.key); return `<${tag}><${tag}-step>${s.step}</${tag}-step>${s.alter ? `<${tag}-alter>${s.alter}</${tag}-alter>` : ''}</${tag}>`; };
+  const harmony = c => `<harmony>${part('root', c.root)}<kind text="${KINDS[c.kind][0]}">${KINDS[c.kind][1]}</kind>${c.bass == null ? '' : part('bass', c.bass)}</harmony>`;
   let x = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n<score-partwise version="3.1"><work><work-title>${esc(score.title || 'Untitled')}</work-title></work><part-list><score-part id="P1"><part-name print-object="no">Guitar</part-name><midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-program>27</midi-program></midi-instrument></score-part></part-list><part id="P1">\n`;
   stuff.forEach((list, m) => {
     x += `<measure number="${m + 1}">`;
@@ -724,12 +741,12 @@ function toMusicXML(score, view = 'notation') {
       const tm = p.tri ? '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>' : '';
       const tup = !p.tri ? '' : p.t % TPQ === 0 ? '<tuplet type="start" bracket="yes"/>' : (p.t + p.d) % TPQ === 0 ? '<tuplet type="stop"/>' : '';
       const tail = `<voice>${voice}</voice><type>${type}</type>${dot ? '<dot/>' : ''}`;
+      if (!si && over.has(m * bar + p.t)) x += harmony(over.get(m * bar + p.t));
       if (!p.note) { x += `<note><rest/><duration>${p.d}</duration>${tail}${tm}${staff}${tup ? `<notations>${tup}</notations>` : ''}</note>`; return; }
       if (names && !si && (p.first || said === null)) {
         const c = names[idx.get(p.note)], name = chordName(c, score.key);
         if (name !== said) {
-          said = name; const part = (tag, pc) => { const s = spell(60 + pc, score.key); return `<${tag}><${tag}-step>${s.step}</${tag}-step>${s.alter ? `<${tag}-alter>${s.alter}</${tag}-alter>` : ''}</${tag}>`; };
-          x += `<harmony>${part('root', c.root)}<kind text="${KINDS[c.kind][0]}">${KINDS[c.kind][1]}</kind>${c.bass == null ? '' : part('bass', c.bass)}</harmony>`;
+          said = name; x += harmony(c);
         }
       }
       (chart ? [71] : p.note.pitches).forEach((pitch, c) => {
@@ -748,5 +765,5 @@ function toMusicXML(score, view = 'notation') {
   return x + '</part></score-partwise>\n';
 }
 
-const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, ornaments, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, findClick, ignoreClicks, guessDelay, fitOffset, quantise, quantiseSimply, steadyStrums, freshSound, guessKey, spell, KINDS, nameChords, chordName, chordShape, chordList, pieces, toMusicXML };
+const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, ornaments, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, findClick, ignoreClicks, guessDelay, fitOffset, quantise, quantiseSimply, steadyStrums, freshSound, guessKey, spell, KINDS, nameChords, chordName, tuneChords, songChords, chordShape, chordList, pieces, toMusicXML };
 if (typeof module !== 'undefined') module.exports = Transcribe;

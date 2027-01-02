@@ -81,7 +81,7 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <p class="about">Your audio stays on this device. Nothing is uploaded. <a href="licences.txt">Credits and licences</a></p></div>
 <div class="pop" id="takes" role="dialog" aria-label="My recordings" hidden><div id="list"></div><button id="open2">Load recording</button><p class="ends">Kept on this device only.</p></div>
 <div class="pop" id="saves" hidden><button id="xml">Sheet music, for MuseScore</button><button id="mid">MIDI file</button><button id="wav" hidden>My recording</button></div>
-<main id="main"><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.11</span></div><div id="grips" hidden></div><div id="score"></div>
+<main id="main"><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.12</span></div><div id="grips" hidden></div><div id="score"></div>
 <div id="edit" role="toolbar" aria-label="Correct this note" hidden><div id="pick"><span><select id="croot" aria-label="Chord root"></select><select id="ckind" aria-label="Chord type"></select></span>Chord</div><div id="updn"><span><button data-e="down" aria-label="Lower">↓</button><button data-e="up" aria-label="Higher">↑</button></span><b id="which"></b></div><div><span><button data-e="early" aria-label="Earlier">←</button><button data-e="late" aria-label="Later">→</button></span>Move</div><div><span><button data-e="short" aria-label="Shorter">−</button><button data-e="long" aria-label="Longer">+</button></span>Length</div><div id="strg"><span><button data-e="thick" aria-label="Thicker string">↓</button><button data-e="thin" aria-label="Thinner string">↑</button></span><span id="strn">String</span></div><div><span><button data-e="del" aria-label="Delete">×</button></span>Delete</div></div>
 <div id="stage" hidden><div id="big"></div><div id="dots"></div><canvas id="wave"></canvas><p id="lvl" role="status"></p><div id="meter"><b></b></div></div></main>
 <footer><div id="intro"><h1>Guitar to notation</h1><p>Play your guitar and get it written down as sheet music, tab or a chord chart.</p><p>Record yourself or load a recording. Then you can play it back, correct it and save it.</p></div><p id="say" role="status">Loading…</p>
@@ -89,7 +89,7 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <div id="recw"><button id="rec" aria-label="Record"><i></i></button><span aria-hidden="true">Record</span></div>
 <div class="r"><button id="playrec" hidden>My take</button><button id="play">Play</button></div>
 </footer>
-<script src="transcribe.js?v=1.11"></script>
+<script src="transcribe.js?v=1.12"></script>
 <script>{
 const $ = i => document.getElementById(i), T = Transcribe, say = t => $('say').textContent = t;
 let vrv, model, raw, audio, buf, score, sel = null, hist = [], clicked = null, beats = null, ctx, playing = null, live = null, saver = null, nid = 1;
@@ -129,7 +129,7 @@ function draw() {
 }
 // Finger diagrams: one box for each chord in the piece
 function grips() {
-  const names = T.nameChords(score.notes, score.beatsPerBar), nice = s => s.replace(/b(?=$|\/|[^\d])/, '♭').replace(/#/g, '♯');
+  const names = T.songChords(score.notes, score.beatsPerBar), nice = s => s.replace(/([A-G])b/g, '$1♭').replace(/#/g, '♯');
   $('grips').innerHTML = T.chordList(score.notes, names, score.key).map(({ name, frets }) => {
     const on = frets.filter(f => f > 0), top = Math.max(0, ...on), base = top <= 4 ? 1 : Math.min(...on), rows = Math.max(4, top - base + 1), X = i => 14 + i * 10, Y = f => 16 + (f - base + 0.5) * 13;
     const low = Math.min(...on), at = frets.map((f, i) => f === low ? i : -1).filter(i => i >= 0), bar = !frets.includes(0) && at.length > 1 && on.length > 3 && at.at(-1) - at[0] > 1;
@@ -147,7 +147,7 @@ function mark() {
   sel.c = Math.min(sel.c, n.pitches.length - 1);
   $('score').querySelectorAll(`g.note[id^="n${sel.id}-${sel.c}-"],g.note[id^="t${sel.id}-${sel.c}-"]`).forEach(e => e.classList.add('sel'));
   const chart = $('view').value === 'chart'; $('pick').hidden = !chart; $('updn').hidden = chart;
-  if (chart) { const c = T.nameChords(score.notes, score.beatsPerBar)[score.notes.indexOf(n)]; $('croot').value = c.root; $('ckind').value = c.kind; }
+  if (chart) { const c = T.songChords(score.notes, score.beatsPerBar)[score.notes.indexOf(n)]; $('croot').value = c.root; $('ckind').value = c.kind; }
   const s = T.spell(n.pitches[sel.c], score.key);
   $('which').textContent = s.step + (s.alter ? (s.alter > 0 ? '♯' : '♭') : '');
   $('strg').hidden = chart || $('view').value === 'notation';
@@ -186,9 +186,11 @@ $('croot').innerHTML = 'C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' ').map((
 $('ckind').innerHTML = T.KINDS.map(([t], i) => `<option value="${i}">${t || 'major'}</option>`).join('');
 $('croot').onchange = $('ckind').onchange = () => {
   const ns = score.notes, i = ns.findIndex(n => n.id === sel?.id); if (i < 0) return; push();
-  const names = T.nameChords(ns, score.beatsPerBar), c = { root: +$('croot').value, kind: +$('ckind').value, bass: null }, was = names[i], f = T.chordShape(c);
+  const names = T.songChords(ns, score.beatsPerBar), c = { root: +$('croot').value, kind: +$('ckind').value, bass: null }, was = names[i], f = T.chordShape(c);
   const ps = f ? f.map((x, k) => x === null ? null : T.TUNING[5 - k] + x).filter(p => p !== null) : T.KINDS[c.kind][2].map(t => 48 + c.root + t);
-  for (let j = i; j < ns.length && names[j].root === was.root && names[j].kind === was.kind; j++) { ns[j].pitches = [...ps]; ns[j].chord = { root: c.root, kind: c.kind }; delete ns[j].on; }
+  let end = i; while (end < ns.length && names[end].root === was.root && names[end].kind === was.kind) end++;
+  const tune = !score.chordy && ns.slice(i, end).some(n => n.pitches.length > 2); // leave the single notes of a tune as they are
+  for (let j = i; j < end; j++) { if (tune && ns[j].pitches.length < 3) continue; ns[j].pitches = [...ps]; ns[j].chord = { root: c.root, kind: c.kind }; delete ns[j].on; }
   sel.c = 0; ps.forEach(p => pluck(audioCtx(), p, ctx.currentTime, 0.7, ctx.destination)); draw();
 };
 document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => edit(b.dataset.e));
@@ -290,9 +292,9 @@ function unclick() {
 async function write() {
   $('rec').disabled = $('open').disabled = $('listb').disabled = true; busy(true); bar(0); stage('Writing it down', 'small'); const on = await awake();
   try {
-    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.11'); }
+    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.12'); }
     if (!model) {
-      await load('lib/model.js?v=1.11'); const { weights, ...rest } = BASIC_PITCH;
+      await load('lib/model.js?v=1.12'); const { weights, ...rest } = BASIC_PITCH;
       model = await tf.loadGraphModel(tf.io.fromMemory({ ...rest, weightData: Uint8Array.from(atob(weights), c => c.charCodeAt(0)).buffer }));
     }
     raw = await T.runModel(tf, model, audio, p => { say(`${Math.round(p * 100)}% done`); bar(p); });
@@ -430,7 +432,7 @@ $('install').onclick = () => { ask?.prompt(); ask = null; $('install').hidden = 
 
 // ---------- start: a blank page until something is recorded or loaded
 const start = d => { if (d?.score) { score = d.score; nid = d.nid; $('title').value = d.title; draw(); } else { layout(); facts(); } };
-load('lib/verovio.js?v=1.11').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
+load('lib/verovio.js?v=1.12').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
   vrv = new verovio.toolkit(); say(''); openStore();
   start(); inputs();
 }).catch(e => { console.error(e); say('The music engraver did not load. Reload the page to try again.'); });
