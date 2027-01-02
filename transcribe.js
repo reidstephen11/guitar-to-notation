@@ -170,40 +170,72 @@ const PRIOR = 2.5, REPEAT = 3, SLOW = 0.22;
 const jump = (audio, t) => { const lv = (from, d) => { let s = 1e-7; const a = Math.max(1, from * RATE | 0), z = Math.min(audio.length, (from + d) * RATE | 0); for (let i = a; i < z; i++) s += (audio[i] - audio[i - 1]) ** 2; return 10 * Math.log10(s / Math.max(1, z - a) + 1e-9); }; return lv(t, 0.03) - lv(t - 0.035, 0.03); };
 function chordEvents(raw, audio, { sensitivity = 0.4 } = {}) {
   const found = strums(findNotes(raw, { sensitivity, single: false, audio }).filter(n => n.end - n.t > 0.06));
+  const level = (from, to) => { let x = 1e-9, n = 1; for (let i = Math.max(0, from * RATE | 0); i < to * RATE && i < audio.length; i++, n++) x += audio[i] ** 2; return 10 * Math.log10(x / n); };
+  // a faint pitch the note finder imagined just before a real strum
+  const faint = e => e.notes.length === 1 && !e.notes[0].legato && e.notes[0].a < 0.45 && attackAt(audio, e.t) < 5 && level(e.t + 0.01, e.t + 0.06) - level(e.t - 0.06, e.t - 0.01) < 1;
   // Soft repeat strums of a ringing chord: a jump in the treble that the note finder let pass.
   const extra = [];
   found.forEach((e, i) => {
-    if (e.notes.length < 2 && !(found[i - 1]?.notes.length > 1 && e.t - found[i - 1].t < SLOW)) return;
+    const ghost = faint(e);
+    if (!ghost && e.notes.length < 2 && !(found[i - 1]?.notes.length > 1 && e.t - found[i - 1].t < SLOW)) return;
     const stop = Math.min(found[i + 1]?.t ?? e.end, e.t + 4) - 0.1; let best = null;
-    for (let t = e.last + 0.14; t <= stop; t += 0.01) {
+    for (let t = e.last + (ghost ? 0.06 : 0.14); t <= stop; t += 0.01) {
       const j = jump(audio, t);
-      if (j > REPEAT && j >= jump(audio, t - 0.01) && j > jump(audio, t + 0.01)) { if (best && t - best.t < 0.1) { if (j > best.j) best.t = t, best.j = j; } else { best = { t, last: t, j, end: Math.max(t + 0.1, e.end), notes: [], extra: true }; extra.push(best); } }
+      if (j > REPEAT && j >= jump(audio, t - 0.01) && j > jump(audio, t + 0.01)) { if (best && t - best.t < 0.1) { if (j > best.j) best.t = t, best.j = j; } else { best = { t, last: t, j, end: ghost ? t + 0.4 : Math.max(t + 0.1, e.end), notes: [], extra: true, sure: ghost && j > 20 }; extra.push(best); } }
     }
   });
   // One unhurried strum can take a fifth of a second, and arrive here in pieces: the first strings, then the
   // rest with a softer attack. A piece with a sharp attack of its own is a new strum.
   const ev = [];
-  for (const e of [...found, ...extra].sort((x, y) => x.t - y.t)) {
+  // a click of the pick on a damped string dies at once; a strum rings on
+  const rings = e => level(e.t + 0.07, e.t + 0.12) > level(e.t, e.t + 0.05) - 15;
+  for (const e of [...found.filter(e => !(faint(e) && extra.some(x => x.t > e.t && x.t - e.t < 0.2))), ...extra.filter(rings)].sort((x, y) => x.t - y.t)) {
     e.hit = attackAt(audio, e.t);
     const q = ev[ev.length - 1], gap = q ? e.t - q.t : 9, size = q ? new Set(found.filter(x => x.t >= q.t && x.t < q.t + SLOW).flatMap(x => x.notes.map(n => n.p))).size : 0;
-    const same = q && (size > 2 || q.extra) && (gap < 0.1 || (gap < 0.3 && e.t - q.last < 0.08 && e.hit < 2.5) || (gap < SLOW && !e.extra && e.t - q.last < 0.19 && (e.notes.every(n => n.legato) || e.hit < Math.min(6, q.hit) || ((q.extra || gap < 0.13) && e.hit < q.hit) || (q.notes.length === 1 && q.hit < 4))));
+    const apart = q && e.hit < 2 && gap < 0.1 && e.notes.every(n => q.notes.every(m => Math.abs(m.p - n.p) > 4)); // too far apart for a hammer-on
+    const same = apart || q && (size > 2 || q.extra) && (gap < 0.1 || (gap < 0.3 && e.t - q.last < 0.08 && e.hit < 2.5) || (gap < SLOW && !e.extra && e.t - q.last < 0.19 && (e.notes.every(n => n.legato) || e.hit < Math.min(6, q.hit) || ((q.extra || gap < 0.13) && e.hit < q.hit) || (q.notes.length === 1 && q.hit < 4))));
     if (!same) { ev.push(e); continue; }
     q.end = Math.max(q.end, e.end); q.last = Math.max(q.last, e.last); q.hit = Math.max(q.hit, e.hit); q.extra = q.extra && e.extra;
     q.notes = [...q.notes, ...e.notes.filter(n => !q.notes.some(m => m.p === n.p))];
   }
   // Lifting the fingers makes a click and a blip of sound, but the guitar gets no louder.
-  const level = (from, to) => { let x = 1e-9, n = 1; for (let i = Math.max(0, from * RATE | 0); i < to * RATE && i < audio.length; i++, n++) x += audio[i] ** 2; return 10 * Math.log10(x / n); };
-  const lift = (e, i) => i && ev[i + 1] && Math.min(e.end, ev[i + 1].t) - e.t < 0.16 && level(e.t + 0.06, e.t + 0.14) - level(e.t - 0.12, e.t - 0.04) < 1.5;
+  const lift = (e, i) => i && ev[i + 1] && !(e.notes.length === 1 && !ev[i - 1].notes.some(n => n.p === e.notes[0].p)) && Math.min(e.end, ev[i + 1].t) - e.t < 0.16 && level(e.t + 0.06, e.t + 0.14) - level(e.t - 0.12, e.t - 0.04) < 1.5;
   const out = [];
   ev.filter((e, i) => !lift(e, i)).forEach((e, i, ev) => {
     const next = ev[i + 1]?.t ?? e.end + 1, one = e.notes.length === 1 && e.notes[0].legato, q = out[out.length - 1];
     if (one && q && q.notes.length > 2 && (e.end - e.t < 0.35 || q.notes.some(n => n.p === e.notes[0].p))) { q.end = Math.max(q.end, Math.min(next, e.end)); return; } // a string of the ringing chord
-    const ps = one ? [] : readStrum(strumFeatures(raw, audio, e.t, next, e.last), 3 * (sensitivity - 0.4)), end = Math.min(next, e.end);
-    if (e.extra && ps.length < 3) return;
-    if (ps.length) out.push({ ...e, end, notes: ps.map(p => ({ t: e.t, end, p, a: 1, legato: false })) });
+    const x = one ? null : strumFeatures(raw, audio, e.t, next, e.last), end = Math.min(next, e.end); let ps = one ? [] : readStrum(x, 3 * (sensitivity - 0.4));
+    // one picked note: what starts just after it is the next note, not part of a chord
+    if (e.notes.length === 1 && next - e.t < 0.35) { const then = ev[i + 1].notes.map(n => n.p), own = ps.filter(p => p === e.notes[0].p || !then.includes(p)); if (own.length) ps = own; }
+    if (e.extra && ps.length < (e.sure ? 1 : 3)) return;
+    if (ps.length) out.push({ ...e, end, ring: e.end, x, notes: ps.map(p => ({ t: e.t, end, p, a: 1, legato: false })) });
     else out.push({ ...e, end });
   });
-  return out.map(e => ({ ...e, legato: e.notes.every(n => n.legato) }));
+  // The same grip tends to come back: where one differs from a chord heard at least twice elsewhere only by a faint
+  // missing string, take it as that chord.
+  const grips = new Map(); for (const e of out) if (e.notes.length > 2) { const k = e.notes.map(n => n.p).sort((a, b) => a - b).join(); grips.set(k, (grips.get(k) ?? 0) + 1); }
+  for (const e of out) {
+    if (e.notes.length < 2 || !e.x) continue; const have = e.notes.map(n => n.p); let best = null, top = -PRIOR;
+    for (const [k, count] of grips) { const ps = k.split(',').map(Number); if (count < 2 || ps.length <= have.length || !have.every(p => ps.includes(p))) continue;
+      const s = ps.filter(p => !have.includes(p)).reduce((a, p) => a + Math.min(0, played(e.x[p - LOW])), 0); if (s > top) { top = s; best = ps; } }
+    if (best) e.notes = best.map(p => ({ ...e.notes[0], p }));
+  }
+  return out.map(({ x, ...e }) => ({ ...e, legato: e.notes.every(n => n.legato) }));
+}
+
+// Quick slides and hammer-ons into a note become a grace note, and a quick shake on one note stays one note.
+function ornaments(ev, audio) {
+  const out = [], lone = e => e && e.notes.length === 1, p = e => e.notes[0].p, soft = e => e.legato || attackAt(audio, e.t) < 2, near = (a, b) => p(a) !== p(b) && Math.abs(p(a) - p(b)) <= 2;
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i], n = ev[i + 1], m = ev[i + 2];
+    if (lone(e) && lone(n) && near(e, n) && n.t - e.t < 0.115 && soft(n)) {
+      if (lone(m) && p(m) === p(e) && m.t - n.t < 0.115) { out.push({ ...e, end: m.end }); i += 2; continue; }   // there and back
+      if ((e.ring ?? e.end) > (n.ring ?? n.end) + 0.2) { out.push({ ...e, end: Math.min(e.ring ?? e.end, m?.t ?? Infinity) }); i++; continue; }
+      out.push({ ...n, t: e.t, legato: false, grace: p(e), notes: [{ ...n.notes[0], legato: false }] }); i++; continue;
+    }
+    out.push({ ...e });
+  }
+  return out;
 }
 
 // How awkward the written rhythm would be, per note. A note off the beat that hangs over an empty next
@@ -215,7 +247,8 @@ function clumsy(ev, beats, feel) {
 }
 const guessFeel = (ev, beats) => clumsy(ev, beats, 'swing') < clumsy(ev, beats, 'straight') ? 'swing' : 'straight';
 // Chords if a fair share of the notes were struck together with another; otherwise a single line.
-const guessMode = ev => ev.filter(e => e.notes.length > 1).length >= Math.max(2, 0.2 * ev.length) ? 'poly' : 'single';
+// The chord reader also catches a tune with a chord under it here and there.
+const guessMode = (ev, read = []) => read.filter(e => e.notes.length > 2).length >= Math.max(2, 0.12 * read.length) ? 'poly' : ev.filter(e => e.notes.length > 1).length >= Math.max(2, 0.2 * ev.length) ? 'poly' : 'single';
 
 // Tempo for recordings made without the click. First, which beat length best explains the gaps between
 // notes; then write the rhythm out at that tempo and at related ones, and keep the simplest reading.
@@ -269,15 +302,27 @@ function trackBeats(ev, bpm) {
   return beats;
 }
 
+// Phrases often start with a few quick pickup notes that lead to a longer one on beat 1. If that keeps happening on the
+// same beat, put the bar lines there.
+function downbeat(ev, beats, per) {
+  const hits = Array(per).fill(0); let b = 0;
+  ev.forEach((e, i) => {
+    while (b < beats.length - 2 && beats[b + 1] <= e.t) b++; const L = beats[b + 1] - beats[b], x = (e.t - beats[b]) / L, near = Math.round(x);
+    if (!i || !ev[i + 1] || ev[i - 1].notes.length > 2 || Math.abs(x - near) > 0.15 || e.t - ev[i - 1].t > 0.6 * L || ev[i + 1].t - e.t < 0.85 * L) return; hits[(b + near) % per]++;
+  });
+  const all = hits.reduce((x, y) => x + y, 0), k = hits.indexOf(Math.max(...hits)); if (!k || hits[k] < 3 || hits[k] < 0.7 * all) return beats;
+  const out = [...beats]; for (let i = k; i < per; i++) out.unshift(out[0] - (beats[1] - beats[0])); return out;
+}
+
 // Even notes fit equally well half a beat out. Prefer the simpler reading, and a first note on the beat.
-function settleBeats(ev, beats) {
-  const half = beats.map((b, i) => i < beats.length - 1 ? (b + beats[i + 1]) / 2 : b + (b - beats[i - 1]) / 2);
-  half.unshift(half[0] - (beats[1] - beats[0]));
+function settleBeats(ev, beats, beatsPerBar = 4) {
+  const moved = x => { const bs = beats.map((b, i) => b + x * (i < beats.length - 1 ? beats[i + 1] - b : b - beats[i - 1])); bs.unshift(bs[0] - (beats[1] - beats[0])); return bs; };
   const rate = bs => { const q = quantise(ev, bs, 'straight'), z = quantise(ev, bs, 'swing'), late = Math.min(...[q, z].map(x => x.notes[0]?.tick % TPQ ? 1 : 0));
     return Math.min(clumsy(ev, bs, 'straight'), clumsy(ev, bs, 'swing')) + 0.35 * late; };
-  const out = beats.length > 2 && rate(half) < rate(beats) - 0.05 ? half : beats;
+  let out = beats;
+  if (beats.length > 2) { let top = rate(beats) - 0.05; for (const x of [1 / 2, 1 / 3, 2 / 3]) { const bs = moved(x), c = rate(bs); if (c < top) { top = c; out = bs; } } }
   while (out.length > 2 && ev[0].t > out[1] - 0.2 * (out[1] - out[0])) out.shift(); // bar 1 starts with the playing
-  return out;
+  return downbeat(ev, out, beatsPerBar);
 }
 
 function clickBeats(bpm, start, until) {
@@ -353,7 +398,7 @@ function quantise(ev, beats, feel) {
       if (nx === Infinity) e = Math.ceil(e / TPQ) * TPQ;
       const prev = out[i - 1];
       return { tick: q.tick, dur: e - q.tick, pitches: q.ev.notes.map(n => n.p).sort((a, b) => a - b),
-        slur: !!(q.ev.legato && prev && q.ev.t - prev.ev.end < 0.1), t: q.ev.t, at: toTick(q.ev.t) };
+        ...(q.ev.grace ? { grace: q.ev.grace } : {}), slur: !!(q.ev.legato && prev && q.ev.t - prev.ev.end < 0.1), t: q.ev.t, at: toTick(q.ev.t) };
     }),
   };
 }
@@ -635,6 +680,13 @@ function toMusicXML(score, view = 'notation') {
       }
       (chart ? [71] : p.note.pitches).forEach((pitch, c) => {
         const s = chart ? { step: 'B', alter: 0, octave: 4 } : spell(pitch, score.key), n = idx.get(p.note);
+        const g = p.note.grace, grace = !chart && !c && p.first && g !== undefined; let gs = null;
+        if (grace) {
+          gs = spell(g, score.key); let ga = '', tech = ''; const line = gs.step + gs.octave;
+          if (!tab && (shown[line] ?? inKey(gs.step)) !== gs.alter) { ga = `<accidental>${{ '-1': 'flat', 0: 'natural', 1: 'sharp' }[gs.alter]}</accidental>`; shown[line] = gs.alter; }
+          if (tab) { const st = g >= TUNING[strings[n][0]] ? strings[n][0] : Math.min(5, strings[n][0] + 1); tech = `<notations><technical><string>${st + 1}</string><fret>${g - TUNING[st]}</fret></technical></notations>`; }
+          x += `<note><grace slash="yes"/><pitch><step>${gs.step}</step>${gs.alter ? `<alter>${gs.alter}</alter>` : ''}<octave>${gs.octave}</octave></pitch><voice>${voice}</voice><type>eighth</type>${ga}${staff}${tech}</note>`;
+        }
         const tie = (p.first ? '' : '<tie type="stop"/>') + (p.last ? '' : '<tie type="start"/>');
         const notn = tie.replace(/tie /g, 'tied ') + (c ? '' : tup + (p.first && slurTo.has(n) ? slurAt('stop') : '') + (p.last && slurTo.has(n + 1) ? slurAt('start') : ''));
         const line = s.step + s.octave, held = !p.first; let acc = '';
@@ -649,5 +701,5 @@ function toMusicXML(score, view = 'notation') {
   return x + '</part></score-partwise>\n';
 }
 
-const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, fitOffset, quantise, steadyStrums, freshSound, guessKey, spell, KINDS, nameChords, chordName, chordShape, chordList, pieces, toMusicXML };
+const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, ornaments, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, fitOffset, quantise, steadyStrums, freshSound, guessKey, spell, KINDS, nameChords, chordName, chordShape, chordList, pieces, toMusicXML };
 if (typeof module !== 'undefined') module.exports = Transcribe;
