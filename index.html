@@ -81,7 +81,7 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <p class="about">Your audio stays on this device. Nothing is uploaded. <a href="licences.txt">Credits and licences</a></p></div>
 <div class="pop" id="takes" role="dialog" aria-label="My recordings" hidden><div id="list"></div><button id="open2">Load recording</button><p class="ends">Kept on this device only.</p></div>
 <div class="pop" id="saves" hidden><button id="xml">Sheet music, for MuseScore</button><button id="mid">MIDI file</button><button id="wav" hidden>My recording</button></div>
-<main id="main"><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.10</span></div><div id="grips" hidden></div><div id="score"></div>
+<main id="main"><div id="views"><select id="view" aria-label="Show"><option value="notation">Notation</option><option value="tab">Tab</option><option value="both">Both</option><option value="chart">Chords</option></select><span id="ver">v1.11</span></div><div id="grips" hidden></div><div id="score"></div>
 <div id="edit" role="toolbar" aria-label="Correct this note" hidden><div id="pick"><span><select id="croot" aria-label="Chord root"></select><select id="ckind" aria-label="Chord type"></select></span>Chord</div><div id="updn"><span><button data-e="down" aria-label="Lower">↓</button><button data-e="up" aria-label="Higher">↑</button></span><b id="which"></b></div><div><span><button data-e="early" aria-label="Earlier">←</button><button data-e="late" aria-label="Later">→</button></span>Move</div><div><span><button data-e="short" aria-label="Shorter">−</button><button data-e="long" aria-label="Longer">+</button></span>Length</div><div id="strg"><span><button data-e="thick" aria-label="Thicker string">↓</button><button data-e="thin" aria-label="Thinner string">↑</button></span><span id="strn">String</span></div><div><span><button data-e="del" aria-label="Delete">×</button></span>Delete</div></div>
 <div id="stage" hidden><div id="big"></div><div id="dots"></div><canvas id="wave"></canvas><p id="lvl" role="status"></p><div id="meter"><b></b></div></div></main>
 <footer><div id="intro"><h1>Guitar to notation</h1><p>Play your guitar and get it written down as sheet music, tab or a chord chart.</p><p>Record yourself or load a recording. Then you can play it back, correct it and save it.</p></div><p id="say" role="status">Loading…</p>
@@ -89,7 +89,7 @@ footer{border-top:1px solid var(--line);padding:12px max(16px,3vw) max(12px,env(
 <div id="recw"><button id="rec" aria-label="Record"><i></i></button><span aria-hidden="true">Record</span></div>
 <div class="r"><button id="playrec" hidden>My take</button><button id="play">Play</button></div>
 </footer>
-<script src="transcribe.js?v=1.10"></script>
+<script src="transcribe.js?v=1.11"></script>
 <script>{
 const $ = i => document.getElementById(i), T = Transcribe, say = t => $('say').textContent = t;
 let vrv, model, raw, audio, buf, score, sel = null, hist = [], clicked = null, beats = null, ctx, playing = null, live = null, saver = null, nid = 1;
@@ -167,7 +167,7 @@ $('undo').onclick = () => { const h = hist.pop(); if (h) { ({ score, beats } = J
 function edit(a) {
   const ns = score.notes, i = ns.findIndex(n => n.id === sel?.id), chart = $('view').value === 'chart'; if (i < 0 || chart && (a === 'up' || a === 'down')) return; push();
   const n = ns[i], step = t => score.tri.includes(Math.floor(t / 12)) ? 4 : 3, prev = i ? ns[i - 1].tick : -1, next = ns[i + 1]?.tick ?? Infinity, end = n.tick + n.dur;
-  if (a === 'up' || a === 'down') { const p = n.pitches[sel.c] + (a === 'up' ? 1 : -1); if (p >= 40 && p <= 88 && !n.pitches.includes(p)) { n.pitches[sel.c] = p; delete n.on; delete n.grace; n.pitches.sort((x, y) => x - y); sel.c = n.pitches.indexOf(p); } }
+  if (a === 'up' || a === 'down') { const p = n.pitches[sel.c] + (a === 'up' ? 1 : -1); if (p >= 40 && p <= 88 && !n.pitches.includes(p)) { n.pitches[sel.c] = p; delete n.on; n.pitches.sort((x, y) => x - y); sel.c = n.pitches.indexOf(p); } }
   if (a === 'thin' || a === 'thick') { // next string in that direction where the whole chord can still be held
     const p = n.pitches[sel.c], now = T.fingering(ns)[i][sel.c], ok = [...new Set(T.shapes(n).map(s => s.strings[sel.c]))].filter(s => a === 'thin' ? s < now : s > now).sort((x, y) => x - y);
     const to = a === 'thin' ? ok.at(-1) : ok[0]; if (to === undefined) { hist.pop(); say('That note can\'t be played on another string that way.'); return; } n.on = { [p]: to };
@@ -244,7 +244,7 @@ async function openTake(id) {
   say(`Opened. Tap ${$('view').value === 'chart' ? 'a strum' : 'a note'} to correct it.`);
 }
 
-const rewrite = () => { beats = null; build({ fresh: true }); };
+const rewrite = () => { unclick(); if (take) take.clicked = clicked; beats = null; build({ fresh: true }); };
 $('again').onclick = () => { panel(null); stop(); push(); if (take) { take.ver = VER; take.edited = false; } rewrite(); };
 
 // ---------- recording to notes
@@ -252,15 +252,15 @@ function build({ fresh = false, regrid = false } = {}) {
   if (!raw) { if (score) { score.key = $('key').value || T.guessKey(score.notes); score.feel = $('feel').value || score.feel; draw(); } return; }
   if (score && !fresh) push();
   const hear = single => T.groupEvents(T.findNotes(raw, { sensitivity: +$('sens').value, single, audio })), all = hear(false);
-  const read = $('mode').value === 'single' ? [] : T.chordEvents(raw, audio, { sensitivity: +$('sens').value });
-  const ev = T.ornaments(($('mode').value || T.guessMode(all, read)) === 'poly' ? read : hear(true), audio);
+  const read = $('mode').value === 'single' ? [] : T.chordEvents(raw, audio, { sensitivity: +$('sens').value});
+  let ev = T.ornaments(($('mode').value || T.guessMode(all, read)) === 'poly' ? read : hear(true), audio); if (clicked?.heard) ev = T.ignoreClicks(ev, audio, clicked.bpm, clicked.start);
   if (!ev.length) { say('No guitar notes found. Check the input and the level, then record again.'); return; }
   const per = +$('beats').value; let bpm = +$('bpm').value;
   if (clicked) {
     bpm = clicked.bpm; const b = 60 / bpm; let start = clicked.start; while (ev[0].t < start - 0.4 * b) start -= per * b;
-    if (!beats || regrid) beats = T.fitOffset(ev, T.clickBeats(bpm, start, ev.at(-1).end));
+    if (!beats || regrid) { const bs = T.clickBeats(bpm, start, ev.at(-1).end); beats = clicked.heard ? bs : T.guessDelay(ev, bs); }
   } else if (!beats || regrid) { if (fresh) $('bpm').value = bpm = T.guessTempo(ev); beats = T.settleBeats(ev, T.trackBeats(ev, bpm), per); }
-  const feel = $('feel').value || T.guessFeel(ev, beats); let q = T.quantise(ev, beats, feel);
+  const feel = $('feel').value || T.guessFeel(ev, beats); let q = T.quantiseSimply(ev, beats, feel);
   const chordy = q.notes.filter(n => n.pitches.length > 2).length > 0.5 * q.notes.length;
   if (chordy) q = T.steadyStrums(q, audio, per, beats);
   q.notes.forEach(n => n.id = nid++);
@@ -277,17 +277,22 @@ async function listen(audioBuf) {
     s.buffer = audioBuf; s.connect(off.destination); s.start();
     const a = (await off.startRendering()).getChannelData(0); let top = 0; for (const v of a) top = Math.max(top, Math.abs(v));
     if (top < 0.003) { say('That recording is silent. Pick your amp or microphone under "Sound comes from" in settings (top right) and try again.'); return; }
-    audio = a.map(v => v * 0.7 / top); buf = audioBuf; score = null; await keepSound(); await write();
+    audio = a.map(v => v * 0.7 / top); buf = audioBuf; score = null; unclick(); await keepSound(); await write();
   } catch (e) { console.error(e); say('That did not work: ' + e.message); }
   finally { $('rec').disabled = $('open').disabled = $('listb').disabled = false; stage(null); }
+}
+// A take made with the click: find the click in the sound and line the beats up with it.
+function unclick() {
+  if (!clicked || clicked.heard !== undefined) return;
+  const at = T.findClick(audio, clicked.bpm, clicked.start, +$('beats').value); clicked = { ...clicked, heard: at !== null, ...(at === null ? {} : { start: at }) };
 }
 // The sound in "audio" to notes on the page.
 async function write() {
   $('rec').disabled = $('open').disabled = $('listb').disabled = true; busy(true); bar(0); stage('Writing it down', 'small'); const on = await awake();
   try {
-    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.10'); }
+    if (!window.tf) { say('Loading the note detector…'); await load('lib/tf.min.js?v=1.11'); }
     if (!model) {
-      await load('lib/model.js?v=1.10'); const { weights, ...rest } = BASIC_PITCH;
+      await load('lib/model.js?v=1.11'); const { weights, ...rest } = BASIC_PITCH;
       model = await tf.loadGraphModel(tf.io.fromMemory({ ...rest, weightData: Uint8Array.from(atob(weights), c => c.charCodeAt(0)).buffer }));
     }
     raw = await T.runModel(tf, model, audio, p => { say(`${Math.round(p * 100)}% done`); bar(p); });
@@ -425,7 +430,7 @@ $('install').onclick = () => { ask?.prompt(); ask = null; $('install').hidden = 
 
 // ---------- start: a blank page until something is recorded or loaded
 const start = d => { if (d?.score) { score = d.score; nid = d.nid; $('title').value = d.title; draw(); } else { layout(); facts(); } };
-load('lib/verovio.js?v=1.10').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
+load('lib/verovio.js?v=1.11').then(() => new Promise(ok => { if (verovio.module.calledRun) ok(); else verovio.module.onRuntimeInitialized = ok; })).then(() => {
   vrv = new verovio.toolkit(); say(''); openStore();
   start(); inputs();
 }).catch(e => { console.error(e); say('The music engraver did not load. Reload the page to try again.'); });

@@ -211,19 +211,27 @@ function chordEvents(raw, audio, { sensitivity = 0.4 } = {}) {
     if (ps.length) out.push({ ...e, end, ring: e.end, x, notes: ps.map(p => ({ t: e.t, end, p, a: 1, legato: false })) });
     else out.push({ ...e, end });
   });
-  // The same grip tends to come back: where one differs from a chord heard at least twice elsewhere only by a faint
-  // missing string, take it as that chord.
-  const grips = new Map(); for (const e of out) if (e.notes.length > 2) { const k = e.notes.map(n => n.p).sort((a, b) => a - b).join(); grips.set(k, (grips.get(k) ?? 0) + 1); }
+  // The same grip tends to come back. Where one differs from a chord heard at least twice elsewhere only by faint
+  // missing strings, take it as that chord; most readily when it is the chord just played.
+  const key = e => e.notes.map(n => n.p).sort((a, b) => a - b).join(), grips = new Map(); for (const e of out) if (e.notes.length > 2) grips.set(key(e), (grips.get(key(e)) ?? 0) + 1);
+  let last = null;
   for (const e of out) {
-    if (e.notes.length < 2 || !e.x) continue; const have = e.notes.map(n => n.p); let best = null, top = -PRIOR;
-    for (const [k, count] of grips) { const ps = k.split(',').map(Number); if (count < 2 || ps.length <= have.length || !have.every(p => ps.includes(p))) continue;
-      const s = ps.filter(p => !have.includes(p)).reduce((a, p) => a + Math.min(0, played(e.x[p - LOW])), 0); if (s > top) { top = s; best = ps; } }
+    const have = e.notes.map(n => n.p); let best = null, top = 0;
+    if (e.x && have.length < 6 && !e.notes[0].legato) for (const [k, count] of grips) {
+      const ps = k.split(',').map(Number); if (count < 2 || ps.length <= have.length || !have.every(p => ps.includes(p))) continue;
+      const again = last && last.k === k && e.t - last.t < 3, s = ps.filter(p => !have.includes(p)).reduce((a, p) => a + Math.min(0, played(e.x[p - LOW])), 0) + (have.length < 2 ? (again && e.hit > 20 ? 5 : 1) : again ? 5 : PRIOR);
+      if (s > top) { top = s; best = ps; }
+    }
     if (best) e.notes = best.map(p => ({ ...e.notes[0], p }));
+    if (e.notes.length > 2) last = { k: key(e), t: e.t };
   }
+  // one or two strings just ahead of the chord they belong to are the start of the strum
+  for (let i = out.length - 2; i >= 0; i--) { const e = out[i], n = out[i + 1]; if (e.notes.length < 3 && n.notes.length > 2 && n.t - e.t < 0.3 && e.notes.every(a => n.notes.some(b => b.p === a.p))) { n.t = e.t; n.hit = Math.max(e.hit, n.hit); out.splice(i, 1); } }
   return out.map(({ x, ...e }) => ({ ...e, legato: e.notes.every(n => n.legato) }));
 }
 
-// Quick slides and hammer-ons into a note become a grace note, and a quick shake on one note stays one note.
+// The page shows the idea, not the performance: quick slides and hammer-ons into a note, and quick shakes on it, are
+// left out, and only the note itself is written.
 function ornaments(ev, audio) {
   const out = [], lone = e => e && e.notes.length === 1, p = e => e.notes[0].p, soft = e => e.legato || attackAt(audio, e.t) < 2, near = (a, b) => p(a) !== p(b) && Math.abs(p(a) - p(b)) <= 2;
   for (let i = 0; i < ev.length; i++) {
@@ -231,7 +239,7 @@ function ornaments(ev, audio) {
     if (lone(e) && lone(n) && near(e, n) && n.t - e.t < 0.115 && soft(n)) {
       if (lone(m) && p(m) === p(e) && m.t - n.t < 0.115) { out.push({ ...e, end: m.end }); i += 2; continue; }   // there and back
       if ((e.ring ?? e.end) > (n.ring ?? n.end) + 0.2) { out.push({ ...e, end: Math.min(e.ring ?? e.end, m?.t ?? Infinity) }); i++; continue; }
-      out.push({ ...n, t: e.t, legato: false, grace: p(e), notes: [{ ...n.notes[0], legato: false }] }); i++; continue;
+      out.push({ ...n, t: e.t, legato: false, notes: [{ ...n.notes[0], legato: false }] }); i++; continue;
     }
     out.push({ ...e });
   }
@@ -329,6 +337,46 @@ function clickBeats(bpm, start, until) {
   const out = []; for (let t = start; t < until + 60 / bpm; t += 60 / bpm) out.push(t); return out;
 }
 // Playing sits slightly before or after the click (sound delay in the computer, or feel). Find that shift.
+// The click is often heard by the microphone too. Find it, so the beat is known exactly however long the phone takes to
+// play and record sound. Returns when bar 1 starts, or null if the click can't be heard.
+const CLICK = [4200, 3100]; // first beat of the bar, other beats
+function findClick(audio, bpm, start, per) {
+  const hop = 0.005, n = Math.floor(audio.length / RATE / hop) - 6, env = CLICK.map(f => {
+    const c = 2 * Math.cos(2 * Math.PI * f / RATE), out = new Float32Array(Math.max(0, n));
+    for (let k = 0; k < n; k++) { let x = 0, y = 0; const at = k * hop * RATE | 0; for (let i = 0; i < 330; i++) { const z = audio[at + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / 330)) + c * x - y; y = x; x = z; } out[k] = 0.5 * Math.log(1e-9 + Math.max(0, x * x + y * y - c * x * y)); }
+    return out;
+  });
+  const beat = 60 / bpm, all = []; let best = null, top = -Infinity;
+  for (let d = -0.1; d <= 0.7; d += hop) {
+    let s = 0, m = 0; for (let k = -per; ; k++) { const i = Math.round((start + d + k * beat) / hop), e = env[((k % per) + per) % per ? 1 : 0]; if (i >= n - 4) break; if (i < 12) continue; s += Math.min(4, Math.max(e[i], e[i + 1], e[i + 2]) - Math.max(e[i - 6], e[i - 8], e[i - 10])); m++; }
+    if (!m) return null; s /= m; all.push(s); if (s > top) { top = s; best = start + d; }
+  }
+  const usual = all.sort((a, b) => a - b)[all.length >> 1]; return top > 0.8 && top > usual + 0.8 ? best : null;
+}
+// A click over a ringing chord can pass for a new strum. At each click, keep a strum only if the guitar itself gets
+// louder; otherwise the chord before it goes on.
+function ignoreClicks(ev, audio, bpm, start) {
+  const low = Float32Array.from(audio), k = 1 - Math.exp(-2 * Math.PI * 1200 / RATE); for (let n = 0; n < 4; n++) { let y = 0; for (let i = 0; i < low.length; i++) low[i] = y += k * (low[i] - y); }
+  const level = (from, to) => { let x = 1e-9, n = 1; for (let i = Math.max(0, from * RATE | 0); i < to * RATE && i < low.length; i++, n++) x += low[i] ** 2; return 10 * Math.log10(x / n); };
+  const beat = 60 / bpm, loud = ev.map(e => level(e.t + 0.05, e.t + 0.12)).sort((a, b) => a - b)[ev.length >> 1], out = [];
+  for (const e of ev) {
+    const x = (e.t - start) / beat, q = out[out.length - 1], now = level(e.t + 0.06, e.t + 0.12);
+    if (Math.abs(x - Math.round(x)) * beat < 0.06) {
+      if (now < loud - 25) continue;
+      if (q && e.t - q.end < 0.1 && now - level(e.t - 0.08, e.t - 0.03) < 1 && e.notes.every(n => q.notes.some(m => m.p === n.p))) { q.end = Math.max(q.end, e.end); if (q.ring) q.ring = Math.max(q.ring, e.ring ?? e.end); continue; }
+    }
+    out.push({ ...e });
+  }
+  return out;
+}
+// The click was only in headphones: sound still arrives a little late, by an unknown amount. Take the delay that gives
+// the simplest rhythm, and the shortest of equals.
+function guessDelay(ev, beats) {
+  let best = beats, low = Infinity;
+  for (const d of [0, 0.1, 0.2, 0.3, 0.4]) { const bs = fitOffset(ev, beats.map(b => b + d)), c = Math.min(clumsy(ev, bs, 'straight'), clumsy(ev, bs, 'swing')) + d; if (c < low - 0.02) { low = c; best = bs; } }
+  return best;
+}
+
 function fitOffset(ev, beats) {
   const b = beats[1] - beats[0]; let best = 0, top = -Infinity;
   for (let o = -0.12; o <= 0.121; o += 0.005) {
@@ -342,22 +390,22 @@ function fitOffset(ev, beats) {
 
 // Rhythms allowed inside one beat: played position (of 12), written position, cost of choosing it.
 const GRIDS = {
-  straight: [{ at: [0, 6], cost: 0 }, { at: [0, 3, 6, 9], cost: 0.5 }, { at: [0, 4, 8], cost: 1.6, tri: true }],
-  swing: [{ at: [0, 8], write: [0, 6], cost: 0 }, { at: [0, 4, 8], cost: 0.4, tri: true }, { at: [0, 3, 6, 9], cost: 2 }],
+  straight: [{ at: [0, 6], cost: 0 }, { at: [0, 3, 6, 9], cost: 1 }, { at: [0, 4, 8], cost: 2.5, tri: true }],
+  swing: [{ at: [0, 8], write: [0, 6], cost: 0 }, { at: [0, 4, 8], cost: 0.6, tri: true }, { at: [0, 3, 6, 9], cost: 3 }],
 };
 const SKIP = 45;
 // Put every event on the beat grid: the cheapest overall fit, one event per slot, in order.
-function quantise(ev, beats, feel) {
+function quantise(ev, beats, feel, fussy = [0, 0]) { // fussy: extra cost of triplets and of 16ths
   const n = beats.length, len = i => (beats[Math.min(i + 1, n - 1)] - beats[Math.min(i, n - 2)]) || 0.6;
   const E = ev.length, INF = 1e9; let cur = new Map([[0, { c: 0, back: null }]]);
   for (let b = 0; b < n; b++) {
-    const L = len(b), sig = Math.max(0.028, 0.045 * L), next = new Map();
+    const L = len(b), sig = Math.max(0.035, 0.06 * L), next = new Map();
     const put = (i, c, back) => { const o = next.get(i); if (!o || c < o.c) next.set(i, { c, back }); };
     for (const [i, st] of cur) {
       put(i, st.c, { prev: st, b, slots: [] });
       GRIDS[feel].forEach((g, gi) => {
         // best cost of placing events i.. on slots, in order
-        let row = [{ k: 0, c: st.c + g.cost, slots: [] }];
+        let row = [{ k: 0, c: st.c + g.cost + (g.tri ? fussy[0] : g.at.length > 3 ? fussy[1] : 0), slots: [] }];
         g.at.forEach((x, si) => {
           const grown = [];
           for (const r of row) {
@@ -396,9 +444,10 @@ function quantise(ev, beats, feel) {
       const e0 = Math.round(raw / u) * u; let e = Math.max(e0, q.tick + unit(q.tick));
       if (nx - e <= (q.ev.notes.length > 2 ? TPQ : 6) || e > nx) e = Math.min(nx, Math.max(e, nx));       // small gaps are not worth a rest
       if (nx === Infinity) e = Math.ceil(e / TPQ) * TPQ;
+      if (q.tick % TPQ === 0 && e - q.tick < TPQ && nx - q.tick >= TPQ) e = q.tick + TPQ;   // a clipped note on the beat is still one beat long
       const prev = out[i - 1];
       return { tick: q.tick, dur: e - q.tick, pitches: q.ev.notes.map(n => n.p).sort((a, b) => a - b),
-        ...(q.ev.grace ? { grace: q.ev.grace } : {}), slur: !!(q.ev.legato && prev && q.ev.t - prev.ev.end < 0.1), t: q.ev.t, at: toTick(q.ev.t) };
+        slur: !!(q.ev.legato && prev && q.ev.t - prev.ev.end < 0.1), t: q.ev.t, at: toTick(q.ev.t) };
     }),
   };
 }
@@ -413,6 +462,11 @@ const freshSound = (() => {
   };
   return (audio, t) => { let top = 0, at = t; for (let d = -0.08; d <= 0.081; d += 0.016) { const a = spectrum(audio, t + d - 0.03), b = spectrum(audio, t + d + 0.02); let f = 0; for (let i = 0; i < a.length; i++) f += Math.max(0, b[i] - a[i]); if (f > top) { top = f; at = t + d; } } return { top, at }; };
 })();
+// A piece mostly divides its beats one way. Where triplets or 16ths clearly lead, read the odd doubtful beat the same way.
+function quantiseSimply(ev, beats, feel) {
+  const q = quantise(ev, beats, feel), six = new Set(q.notes.filter(n => n.tick % TPQ === 3 || n.tick % TPQ === 9).map(n => Math.floor(n.tick / TPQ))).size, tri = q.tri.length;
+  return tri >= 3 && tri >= 3 * six ? quantise(ev, beats, feel, [0, 7]) : six >= 3 && six >= 3 * tri ? quantise(ev, beats, feel, [7, 0]) : q;
+}
 // Strummed chords: people repeat a strumming pattern. Where most bars like this one agree, use that to settle doubtful
 // strums: one written a 16th out, one strum heard as two, or a faint sound between strums (a string catching, a
 // change of hand). Strums that are clear in the recording stay, on the pattern or off it. A soft strum is added only where the pattern
@@ -680,13 +734,6 @@ function toMusicXML(score, view = 'notation') {
       }
       (chart ? [71] : p.note.pitches).forEach((pitch, c) => {
         const s = chart ? { step: 'B', alter: 0, octave: 4 } : spell(pitch, score.key), n = idx.get(p.note);
-        const g = p.note.grace, grace = !chart && !c && p.first && g !== undefined; let gs = null;
-        if (grace) {
-          gs = spell(g, score.key); let ga = '', tech = ''; const line = gs.step + gs.octave;
-          if (!tab && (shown[line] ?? inKey(gs.step)) !== gs.alter) { ga = `<accidental>${{ '-1': 'flat', 0: 'natural', 1: 'sharp' }[gs.alter]}</accidental>`; shown[line] = gs.alter; }
-          if (tab) { const st = g >= TUNING[strings[n][0]] ? strings[n][0] : Math.min(5, strings[n][0] + 1); tech = `<notations><technical><string>${st + 1}</string><fret>${g - TUNING[st]}</fret></technical></notations>`; }
-          x += `<note><grace slash="yes"/><pitch><step>${gs.step}</step>${gs.alter ? `<alter>${gs.alter}</alter>` : ''}<octave>${gs.octave}</octave></pitch><voice>${voice}</voice><type>eighth</type>${ga}${staff}${tech}</note>`;
-        }
         const tie = (p.first ? '' : '<tie type="stop"/>') + (p.last ? '' : '<tie type="start"/>');
         const notn = tie.replace(/tie /g, 'tied ') + (c ? '' : tup + (p.first && slurTo.has(n) ? slurAt('stop') : '') + (p.last && slurTo.has(n + 1) ? slurAt('start') : ''));
         const line = s.step + s.octave, held = !p.first; let acc = '';
@@ -701,5 +748,5 @@ function toMusicXML(score, view = 'notation') {
   return x + '</part></score-partwise>\n';
 }
 
-const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, ornaments, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, fitOffset, quantise, steadyStrums, freshSound, guessKey, spell, KINDS, nameChords, chordName, chordShape, chordList, pieces, toMusicXML };
+const Transcribe = { RATE, TPQ, TONICS, runModel, findNotes, attackAt, groupEvents, chordEvents, ornaments, strums, strumFeatures, TUNING, shapes, fingering, guessTempo, guessFeel, guessMode, trackBeats, settleBeats, clickBeats, findClick, ignoreClicks, guessDelay, fitOffset, quantise, quantiseSimply, steadyStrums, freshSound, guessKey, spell, KINDS, nameChords, chordName, chordShape, chordList, pieces, toMusicXML };
 if (typeof module !== 'undefined') module.exports = Transcribe;
